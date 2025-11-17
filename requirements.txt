@@ -1,0 +1,2 @@
+# Core package has no runtime dependencies
+# Only Python 3.11+ standard library is required
