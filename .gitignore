@@ -60,3 +60,6 @@ Thumbs.db
 
 # Documentation
 docs/General/
+
+# Claude Code
+.claude/
