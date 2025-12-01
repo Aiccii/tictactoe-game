@@ -3,6 +3,7 @@ Self-Play System for TicTacToe AI.
 
 Generates training datasets by having AI players compete against each other.
 Produces detailed logs for each move including MCTS evaluations.
+Automatically logs all moves to the configured logging service.
 """
 
 from typing import List, Dict, Any, Optional, Tuple
@@ -12,6 +13,7 @@ import uuid
 from ..engine import GameState
 from .ai_player import TicTacToeAI
 from .difficulty import DifficultyLevel
+from ..data.logging_adapter import log_move
 
 
 class SelfPlayGame:
@@ -45,6 +47,8 @@ class SelfPlayGame:
         """
         Play complete game between two AIs.
 
+        Automatically logs each move to the configured logging service.
+
         Returns:
             Tuple of (final_state, move_logs)
         """
@@ -60,6 +64,9 @@ class SelfPlayGame:
             # Log move details BEFORE applying
             move_log = self._create_move_log(move_number, move, current_ai)
             self.move_logs.append(move_log)
+
+            # Send move to logging service for persistent storage
+            log_move(move_log)
 
             # Apply move
             self.state = self.state.make_move(move[0], move[1])

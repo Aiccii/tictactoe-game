@@ -1,0 +1,24 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: tictactoe-db
+    environment:
+      POSTGRES_DB: tictactoe
+      POSTGRES_USER: tictactoe_user
+      POSTGRES_PASSWORD: tictactoe_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./src/tictactoe/data/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+      - ./init-db.sql:/docker-entrypoint-initdb.d/02-init-players.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tictactoe_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
