@@ -1,32 +1,29 @@
 """
-Student 3 Integration Demo
+Logging Service Integration Demo
 
-This example shows how Student 3's logging service receives data from the AI system.
+This example shows how a logging service receives data from the AI system.
 It demonstrates the complete data flow from AI moves to database storage.
 """
 
 from tictactoe import GameState
-from tictactoe.ai import (
-    TicTacToeAI,
+from tictactoe.ai import TicTacToeAI, generate_dataset
+from tictactoe.data import (
     InMemoryLoggingService,
+    PostgresLoggingService,
     set_logging_service,
     log_move,
-    generate_dataset
 )
 import uuid
 import json
 
 from config_local import DB_NAME, DB_USER, DB_PASSWORD, DB_HOST, DB_PORT
 
-from tictactoe.ai import set_logging_service
-from tictactoe.ai.postgres_logging_service import PostgresLoggingService
-
 
 def demo_manual_logging():
     """
     Demo 1: Manual logging during a game.
 
-    Shows what data Student 3 receives for each move.
+    Shows what data the logging service receives for each move.
     """
 
     logged_moves = []
@@ -36,7 +33,7 @@ def demo_manual_logging():
     print("=" * 60)
     print()
 
-    # Set up in-memory logging (Student 3 would use database)
+    # Set up in-memory logging (use database service in production)
     # logging_service = InMemoryLoggingService()
     # logging_service = PostgresLoggingService()
     # set_logging_service(logging_service)
@@ -59,7 +56,7 @@ def demo_manual_logging():
         move = ai.choose_move(state)
         print(f"AI chose: {move}")
 
-        # Log the move (this is what Student 3 receives)
+        # Log the move (this is what the logging service receives)
         move_data = {
             "game_id": game_id,
             "move_number": state.turn_number,
@@ -76,15 +73,15 @@ def demo_manual_logging():
         log_move(move_data)
         logged_moves.append(move_data)
 
-        print(f"Move logged to Student 3's service")
+        print(f"Move logged to logging service")
 
         # Make the move
         state = state.make_move(move[0], move[1])
         print()
 
-    # Show what Student 3 received
+    # Show what the logging service received
     print("=" * 60)
-    print("DATA STUDENT 3 RECEIVED:")
+    print("LOGGED DATA:")
     print("=" * 60)
 
     # all_logs = logging_service.get_logs()
@@ -108,17 +105,17 @@ def demo_self_play_logging():
     """
     Demo 2: Self-play dataset generation.
 
-    Shows how Student 3 receives bulk data from self-play games.
+    Shows how the logging service receives bulk data from self-play games.
     """
     print("=" * 60)
     print("DEMO 2: Self-Play Dataset Generation")
     print("=" * 60)
     print()
 
-    print("Generating 5 expert vs expert games...")
+    print("Generating expert vs expert games...")
     print()
 
-    # Generate games (Student 3 receives all moves automatically)
+    # Generate games (logging service receives all moves automatically)
     logs = generate_dataset(
         num_games=50,
         difficulty="expert",
@@ -167,23 +164,23 @@ def demo_self_play_logging():
 
 def demo_database_service_example():
     """
-    Demo 3: Example of how Student 3 would implement their service.
+    Demo 3: Example of how to implement a custom database logging service.
 
     This shows the code structure (not actual database implementation).
     """
     print("=" * 60)
-    print("DEMO 3: Student 3 Database Service Example")
+    print("DEMO 3: Custom Database Service Example")
     print("=" * 60)
     print()
 
     example_code = '''
-# Student 3's implementation example:
+# Example implementation of a database logging service:
 
 from tictactoe.ai import LoggingService, set_logging_service
 import psycopg2
 
-class Student3DatabaseService(LoggingService):
-    """Student 3's actual database logging implementation."""
+class DatabaseLoggingService(LoggingService):
+    """Custom database logging implementation."""
 
     def __init__(self, connection_string):
         self.conn = psycopg2.connect(connection_string)
@@ -223,11 +220,11 @@ class Student3DatabaseService(LoggingService):
         print(f"Saved {len(moves_data)} moves to database")
 
 
-# Student 3 sets up their service:
-db_service = Student3DatabaseService("postgresql://localhost/tictactoe")
+# Set up your service:
+db_service = DatabaseLoggingService("postgresql://localhost/tictactoe")
 set_logging_service(db_service)
 
-# Now all AI moves automatically go to Student 3's database!
+# Now all AI moves automatically go to your database!
 from tictactoe.ai import generate_dataset
 logs = generate_dataset(num_games=1000)  # All logged to database
 '''
@@ -237,7 +234,7 @@ logs = generate_dataset(num_games=1000)  # All logged to database
 
 def demo_rest_api_integration():
     """
-    Demo 4: How REST API (Student 4/5) triggers logging.
+    Demo 4: How REST API triggers logging.
 
     Shows the complete flow: Frontend → API → AI → Logging
     """
@@ -247,7 +244,7 @@ def demo_rest_api_integration():
     print()
 
     api_example = '''
-# Student 4/5's REST API endpoint:
+# Example REST API endpoint with logging:
 
 from flask import Flask, request, jsonify
 from tictactoe import GameState
@@ -262,18 +259,18 @@ def get_ai_move():
     Frontend sends board state, returns AI move.
     Logging happens automatically!
     """
-    # Get data from frontend (Student 4/5)
+    # Get data from frontend
     board_state_json = request.json['board_state']
     game_id = request.json.get('game_id', str(uuid.uuid4()))
 
-    # Deserialize state (Student 1)
+    # Deserialize state
     state = GameState.deserialize(board_state_json)
 
-    # Get AI move (Student 2)
+    # Get AI move
     ai = TicTacToeAI("intermediate")
     move = ai.choose_move(state)
 
-    # Log the move (Student 3 receives this automatically)
+    # Log the move (sent to logging service automatically)
     log_move({
         "game_id": game_id,
         "move_number": state.turn_number,
@@ -291,25 +288,25 @@ def get_ai_move():
     })
 
 # Flow:
-# 1. Frontend (Student 5) → POST /api/ai-move
-# 2. API (Student 4) → Calls Student 2's AI
-# 3. AI (Student 2) → Generates move
-# 4. log_move() → Sends to Student 3's database
+# 1. Frontend → POST /api/ai-move
+# 2. API → Calls TicTacToeAI
+# 3. AI → Generates move
+# 4. log_move() → Sends to logging service
 # 5. API → Returns move to frontend
-# 6. Student 3 has complete game history in database
+# 6. Logging service stores complete game history
 '''
 
     print(api_example)
     print()
-    print("Complete integration: All students' work connected!")
+    print("Complete integration: Frontend, API, AI, and logging connected!")
     print()
 
 
 def main():
     """Run all demos."""
     print("\n")
-    print("STUDENT 3 INTEGRATION DEMONSTRATION")
-    print("Shows how AI data flows to Student 3's logging/database")
+    print("LOGGING SERVICE INTEGRATION DEMONSTRATION")
+    print("Shows how AI data flows to a logging/database service")
     print("\n")
 
     # Run demos
@@ -328,7 +325,7 @@ def main():
     print("SUMMARY")
     print("=" * 60)
     print()
-    print("Student 3 receives move data with these fields:")
+    print("The logging service receives move data with these fields:")
     print("  - game_id - Unique identifier")
     print("  - move_number - Sequential number (0-8)")
     print("  - player - 'X' or 'O'")
@@ -343,9 +340,9 @@ def main():
     print("  - game_result - Final outcome (self-play)")
     print("  - game_winner - Winner (self-play)")
     print()
-    print("Integration steps for Student 3:")
+    print("Integration steps:")
     print("  1. Implement LoggingService protocol")
-    print("  2. Create database schema")
+    print("  2. Create database schema (if using database)")
     print("  3. Call set_logging_service(your_service)")
     print("  4. All AI moves automatically logged!")
     print()

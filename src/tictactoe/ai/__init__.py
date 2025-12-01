@@ -53,7 +53,8 @@ from .self_play import (
     self_play,
     generate_dataset
 )
-from .logging_adapter import (
+# Re-export from data module for backward compatibility
+from tictactoe.data import (
     LoggingAdapter,
     LoggingService,
     ConsoleLoggingService,
