@@ -29,7 +29,6 @@ The main parameters are:
    - 0.3 = 30% chance of random move (makes mistakes)
    - 1.0 = always random (completely random)
 
-**Teacher's Focus: More time (iterations) = deeper search = stronger AI**
 
 EXAMPLE USAGE:
 --------------
