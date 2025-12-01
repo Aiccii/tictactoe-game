@@ -63,3 +63,6 @@ docs/General/
 
 # Claude Code
 .claude/
+
+# local db conf
+config_local.py

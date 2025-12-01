@@ -16,6 +16,11 @@ from tictactoe.ai import (
 import uuid
 import json
 
+from config_local import DB_NAME, DB_USER, DB_PASSWORD, DB_HOST, DB_PORT
+
+from tictactoe.ai import set_logging_service
+from tictactoe.ai.postgres_logging_service import PostgresLoggingService
+
 
 def demo_manual_logging():
     """
@@ -23,14 +28,18 @@ def demo_manual_logging():
 
     Shows what data Student 3 receives for each move.
     """
+
+    logged_moves = []
+
     print("=" * 60)
     print("DEMO 1: Manual Move Logging")
     print("=" * 60)
     print()
 
     # Set up in-memory logging (Student 3 would use database)
-    logging_service = InMemoryLoggingService()
-    set_logging_service(logging_service)
+    # logging_service = InMemoryLoggingService()
+    # logging_service = PostgresLoggingService()
+    # set_logging_service(logging_service)
 
     # Create a game
     game_id = str(uuid.uuid4())
@@ -65,7 +74,9 @@ def demo_manual_logging():
         }
 
         log_move(move_data)
-        print(f"✅ Move logged to Student 3's service")
+        logged_moves.append(move_data)
+
+        print(f"Move logged to Student 3's service")
 
         # Make the move
         state = state.make_move(move[0], move[1])
@@ -76,12 +87,20 @@ def demo_manual_logging():
     print("DATA STUDENT 3 RECEIVED:")
     print("=" * 60)
 
-    all_logs = logging_service.get_logs()
-    print(f"Total moves logged: {len(all_logs)}")
+    # all_logs = logging_service.get_logs()
+    print(f"Total moves logged: {len(logged_moves)}")
     print()
 
     print("First move data structure:")
-    print(json.dumps(all_logs[0], indent=2, default=str))
+
+    def safe_json(obj):
+        if isinstance(obj, dict):
+            return {str(k): safe_json(v) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [safe_json(v) for v in obj]
+        return obj
+
+    print(json.dumps(safe_json(logged_moves[0]), indent=2))
     print()
 
 
@@ -96,22 +115,21 @@ def demo_self_play_logging():
     print("=" * 60)
     print()
 
-    # Set up fresh logging service
-    logging_service = InMemoryLoggingService()
-    set_logging_service(logging_service)
-
     print("Generating 5 expert vs expert games...")
     print()
 
     # Generate games (Student 3 receives all moves automatically)
     logs = generate_dataset(
-        num_games=5,
+        num_games=50,
         difficulty="expert",
         progress_callback=lambda current, total: print(f"  Progress: {current}/{total} games")
     )
 
+    for entry in logs:
+        log_move(entry)
+
     print()
-    print(f"✅ Generated {len(logs)} total moves")
+    print(f"Generated {len(logs)} total moves")
     print()
 
     # Analyze the data Student 3 received
@@ -191,7 +209,7 @@ class Student3DatabaseService(LoggingService):
         ))
 
         self.conn.commit()
-        print(f"✅ Saved move to database: {move_data['chosen_move']}")
+        print(f"Saved move to database: {move_data['chosen_move']}")
 
     def log_batch(self, moves_data: list[dict]) -> None:
         """Save multiple moves efficiently."""
@@ -202,7 +220,7 @@ class Student3DatabaseService(LoggingService):
             cursor.execute("INSERT INTO game_moves (...) VALUES (...)", (...))
 
         self.conn.commit()
-        print(f"✅ Saved {len(moves_data)} moves to database")
+        print(f"Saved {len(moves_data)} moves to database")
 
 
 # Student 3 sets up their service:
@@ -283,14 +301,14 @@ def get_ai_move():
 
     print(api_example)
     print()
-    print("✅ Complete integration: All students' work connected!")
+    print("Complete integration: All students' work connected!")
     print()
 
 
 def main():
     """Run all demos."""
     print("\n")
-    print("🎯 STUDENT 3 INTEGRATION DEMONSTRATION")
+    print("STUDENT 3 INTEGRATION DEMONSTRATION")
     print("Shows how AI data flows to Student 3's logging/database")
     print("\n")
 
@@ -311,19 +329,19 @@ def main():
     print("=" * 60)
     print()
     print("Student 3 receives move data with these fields:")
-    print("  • game_id - Unique identifier")
-    print("  • move_number - Sequential number (0-8)")
-    print("  • player - 'X' or 'O'")
-    print("  • board_state - Complete game state (JSON)")
-    print("  • legal_moves - Available moves")
-    print("  • chosen_move - Selected move")
-    print("  • mcts_visit_counts - Search statistics")
-    print("  • mcts_eval - Position evaluation")
-    print("  • mcts_iterations - Search depth")
-    print("  • difficulty - AI level used")
-    print("  • timestamp - UTC timestamp")
-    print("  • game_result - Final outcome (self-play)")
-    print("  • game_winner - Winner (self-play)")
+    print("  - game_id - Unique identifier")
+    print("  - move_number - Sequential number (0-8)")
+    print("  - player - 'X' or 'O'")
+    print("  - board_state - Complete game state (JSON)")
+    print("  - legal_moves - Available moves")
+    print("  - chosen_move - Selected move")
+    print("  - mcts_visit_counts - Search statistics")
+    print("  - mcts_eval - Position evaluation")
+    print("  - mcts_iterations - Search depth")
+    print("  - difficulty - AI level used")
+    print("  - timestamp - UTC timestamp")
+    print("  - game_result - Final outcome (self-play)")
+    print("  - game_winner - Winner (self-play)")
     print()
     print("Integration steps for Student 3:")
     print("  1. Implement LoggingService protocol")
@@ -334,4 +352,16 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    db_service = PostgresLoggingService(
+        dbname=DB_NAME,
+        user=DB_USER,
+        password=DB_PASSWORD,
+        host=DB_HOST,
+        port=DB_PORT
+    )
+    set_logging_service(db_service)
+
+    print("Logging service registered!")
+
+    demo_manual_logging()
+    demo_self_play_logging()
