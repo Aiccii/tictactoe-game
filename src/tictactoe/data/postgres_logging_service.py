@@ -33,7 +33,8 @@ class PostgresLoggingService(LoggingService):
         self.ai_x_id = 1
         self.ai_o_id = 2
 
-    def _get_or_create_game(self, external_game_id: str) -> int:
+    def _get_or_create_game(self, external_game_id: str, start_time: datetime = None,
+                             ai_x_difficulty: str = None, ai_o_difficulty: str = None) -> int:
         """
         Map external string game_id (from AI/self_play) to integer games.game_id.
         Creates a game row on first use.
@@ -42,25 +43,30 @@ class PostgresLoggingService(LoggingService):
             return self.game_id_map[external_game_id]
 
         with self.conn.cursor() as cur:
-            # For Sprint 1, keeping things simple:
-            # - game_type = 'tictactoe'
-            # - player1/2 = AI players
+            # Create game with metadata
             cur.execute(
                 """
                 INSERT INTO games (
                     game_type,
+                    game_uuid,
                     player1_id, player2_id,
                     player1_type, player2_type,
-                    start_time
+                    start_time,
+                    metadata
                 )
-                VALUES (%s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING game_id;
                 """,
                 (
                     "tictactoe",
+                    external_game_id,
                     self.ai_x_id, self.ai_o_id,
                     "ai", "ai",
-                    datetime.utcnow()
+                    start_time or datetime.utcnow(),
+                    Json({
+                        "ai_x_difficulty": ai_x_difficulty,
+                        "ai_o_difficulty": ai_o_difficulty
+                    })
                 )
             )
             (db_game_id,) = cur.fetchone()
@@ -76,6 +82,7 @@ class PostgresLoggingService(LoggingService):
 
         move_data format (from logging_adapter / self_play):
           - game_id: str (UUID)
+          - event_type: "game_start", "game_end", or None (regular move)
           - move_number: int
           - player: "X" or "O"
           - board_state: JSON-serializable dict (GameState.serialize())
@@ -90,6 +97,59 @@ class PostgresLoggingService(LoggingService):
           - game_result, game_winner (from self_play)
         """
         ext_game_id: str = move_data["game_id"]
+        event_type = move_data.get("event_type")
+
+        # Handle game start event
+        if event_type == "game_start":
+            ts_str = move_data.get("start_time") or move_data.get("timestamp")
+            start_time = datetime.fromisoformat(ts_str) if ts_str else datetime.utcnow()
+            ai_x_difficulty = move_data.get("ai_x_difficulty")
+            ai_o_difficulty = move_data.get("ai_o_difficulty")
+            self._get_or_create_game(ext_game_id, start_time, ai_x_difficulty, ai_o_difficulty)
+            return
+
+        # Handle game end event
+        if event_type == "game_end":
+            db_game_id = self.game_id_map.get(ext_game_id)
+            if db_game_id is None:
+                return
+
+            ts_str = move_data.get("end_time") or move_data.get("timestamp")
+            end_time = datetime.fromisoformat(ts_str) if ts_str else datetime.utcnow()
+            game_status = move_data.get("game_status")
+            winner = move_data.get("winner")
+            duration_seconds = move_data.get("duration_seconds")
+            final_board_state = move_data.get("final_board_state")
+
+            with self.conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE games
+                    SET end_time = %s,
+                        status = %s,
+                        winner_id = CASE
+                            WHEN %s = 'X' THEN player1_id
+                            WHEN %s = 'O' THEN player2_id
+                            ELSE NULL
+                        END,
+                        metadata = COALESCE(metadata, '{}'::jsonb) || %s
+                    WHERE game_id = %s;
+                    """,
+                    (
+                        end_time,
+                        game_status,
+                        winner, winner,
+                        Json({
+                            "duration_seconds": duration_seconds,
+                            "total_moves": move_data.get("total_moves"),
+                            "final_board_state": final_board_state
+                        }),
+                        db_game_id
+                    )
+                )
+            return
+
+        # Handle regular move
         db_game_id = self._get_or_create_game(ext_game_id)
 
         move_number: int = move_data["move_number"]

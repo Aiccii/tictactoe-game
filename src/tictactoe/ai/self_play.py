@@ -52,6 +52,20 @@ class SelfPlayGame:
         Returns:
             Tuple of (final_state, move_logs)
         """
+        # Record game start time
+        start_time = datetime.now(timezone.utc)
+
+        # Log game start
+        game_start_log = {
+            "game_id": self.game_id,
+            "event_type": "game_start",
+            "start_time": start_time.isoformat(),
+            "ai_x_difficulty": self.ai_x.difficulty,
+            "ai_o_difficulty": self.ai_o.difficulty,
+            "timestamp": start_time.isoformat()
+        }
+        log_move(game_start_log)
+
         move_number = 0
 
         while self.state.game_status == "ongoing":
@@ -71,6 +85,24 @@ class SelfPlayGame:
             # Apply move
             self.state = self.state.make_move(move[0], move[1])
             move_number += 1
+
+        # Record game end time
+        end_time = datetime.now(timezone.utc)
+        duration = (end_time - start_time).total_seconds()
+
+        # Log game end
+        game_end_log = {
+            "game_id": self.game_id,
+            "event_type": "game_end",
+            "end_time": end_time.isoformat(),
+            "game_status": self.state.game_status,
+            "winner": self.state.winner,
+            "duration_seconds": duration,
+            "total_moves": move_number,
+            "final_board_state": self.state.serialize(),
+            "timestamp": end_time.isoformat()
+        }
+        log_move(game_end_log)
 
         return self.state, self.move_logs
 
@@ -245,7 +277,7 @@ def self_play(
 
 
 def generate_dataset(
-    num_games: int = 1000,
+    num_games: int = 100,
     difficulty: DifficultyLevel = "expert",
     progress_callback: Optional[callable] = None
 ) -> List[Dict[str, Any]]:
