@@ -154,6 +154,10 @@ class PostgresLoggingService(LoggingService):
 
         move_number: int = move_data["move_number"]
         player_token: str = move_data["player"]
+
+        # Determine player_id based on token (X = player1, O = player2)
+        player_id = self.ai_x_id if player_token == "X" else self.ai_o_id
+
         board_state = move_data["board_state"]
         legal_moves = move_data.get("legal_moves")
         chosen_row, chosen_col = move_data["chosen_move"]
@@ -164,6 +168,7 @@ class PostgresLoggingService(LoggingService):
         mcts_eval = move_data.get("mcts_eval")
         mcts_iterations = move_data.get("mcts_iterations")
         difficulty = move_data.get("difficulty")
+        move_time_ms = move_data.get("move_time_ms")
         ts_str = move_data.get("timestamp")
         created_at = datetime.fromisoformat(ts_str) if ts_str else datetime.utcnow()
 
@@ -184,19 +189,21 @@ class PostgresLoggingService(LoggingService):
                     evaluation_score,
                     mcts_iterations,
                     difficulty,
+                    move_time_ms,
                     created_at
                 )
                 VALUES (
-                    %s, %s, NULL, %s,
+                    %s, %s, %s, %s,
                     %s, %s, %s,
                     %s, %s, %s,
                     %s, %s,
-                    %s, %s
+                    %s, %s, %s
                 );
                 """,
                 (
                     db_game_id,
                     move_number,
+                    player_id,
                     player_token,
                     Json(board_state),
                     chosen_row,
@@ -207,6 +214,7 @@ class PostgresLoggingService(LoggingService):
                     mcts_eval,
                     mcts_iterations,
                     difficulty,
+                    move_time_ms,
                     created_at
                 )
             )

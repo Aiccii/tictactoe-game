@@ -72,11 +72,18 @@ class SelfPlayGame:
             # Get current AI
             current_ai = self.ai_x if self.state.current_player == "X" else self.ai_o
 
+            # Record move start time
+            move_start_time = datetime.now(timezone.utc)
+
             # Choose move
             move = current_ai.choose_move(self.state)
 
+            # Calculate move time in milliseconds
+            move_end_time = datetime.now(timezone.utc)
+            move_time_ms = int((move_end_time - move_start_time).total_seconds() * 1000)
+
             # Log move details BEFORE applying
-            move_log = self._create_move_log(move_number, move, current_ai)
+            move_log = self._create_move_log(move_number, move, current_ai, move_time_ms)
             self.move_logs.append(move_log)
 
             # Send move to logging service for persistent storage
@@ -110,7 +117,8 @@ class SelfPlayGame:
         self,
         move_number: int,
         chosen_move: Tuple[int, int],
-        ai: TicTacToeAI
+        ai: TicTacToeAI,
+        move_time_ms: int
     ) -> Dict[str, Any]:
         """
         Create detailed log entry for a move.
@@ -119,6 +127,7 @@ class SelfPlayGame:
             move_number: Sequential move number
             chosen_move: Move that was chosen
             ai: AI that made the move
+            move_time_ms: Time taken for this move in milliseconds
 
         Returns:
             Dictionary with move details for logging
@@ -140,6 +149,7 @@ class SelfPlayGame:
             "mcts_eval": evaluation,
             "mcts_iterations": ai.config.iterations,
             "difficulty": ai.difficulty,
+            "move_time_ms": move_time_ms,
             "timestamp": datetime.now(timezone.utc).isoformat()
         }
 
