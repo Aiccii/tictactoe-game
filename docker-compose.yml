@@ -19,6 +19,34 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - tictactoe-network
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: tictactoe-api
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: tictactoe
+      DB_USER: tictactoe_user
+      DB_PASSWORD: tictactoe_password
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - tictactoe-network
+    volumes:
+      - ./src:/app/src  # Mount source for development
+    restart: unless-stopped
 
 volumes:
   postgres_data:
+
+networks:
+  tictactoe-network:
+    driver: bridge
