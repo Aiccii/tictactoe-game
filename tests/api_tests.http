@@ -1,0 +1,405 @@
+###
+# TicTacToe API - HTTP Tests
+# Use with REST Client extension in VS Code or similar tools
+###
+
+@baseUrl = http://localhost:8000
+@gameId = 07c3299e-8013-40cf-b07c-40104dd0c677ov
+
+### Health Check
+GET {{baseUrl}}/health
+
+### Root Endpoint
+GET {{baseUrl}}/
+
+###
+# =============================================================================
+# GAME MANAGEMENT
+# =============================================================================
+###
+
+### Create a new game (PvAI - Intermediate)
+# @name createGame
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "pvai",
+  "player_symbol": "X",
+  "ai_difficulty": "intermediate",
+  "adaptive_difficulty": false
+}
+
+### Create a new game (PvAI - Expert, AI goes first)
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "pvai",
+  "player_symbol": "O",
+  "ai_difficulty": "expert",
+  "adaptive_difficulty": false
+}
+
+### Create a new game (PvAI - Random, for testing)
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "pvai",
+  "player_symbol": "X",
+  "ai_difficulty": "random"
+}
+
+### Create a new game (PvP)
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "pvp",
+  "player_symbol": "X"
+}
+
+### Get game state
+GET {{baseUrl}}/api/v1/games/{{gameId}}
+
+### List all games
+GET {{baseUrl}}/api/v1/games
+
+### List ongoing games only
+GET {{baseUrl}}/api/v1/games?status=ongoing
+
+### List completed games
+GET {{baseUrl}}/api/v1/games?status=x_wins
+
+###
+# =============================================================================
+# MAKING MOVES
+# =============================================================================
+###
+
+### Make a move - Center (2,2)
+POST {{baseUrl}}/api/v1/games/{{gameId}}/moves
+Content-Type: application/json
+
+{
+  "row": 2,
+  "col": 2
+}
+
+### Make a move - Top Left (1,1)
+POST {{baseUrl}}/api/v1/games/{{gameId}}/moves
+Content-Type: application/json
+
+{
+  "row": 1,
+  "col": 1
+}
+
+### Make a move - Top Right (1,3)
+POST {{baseUrl}}/api/v1/games/{{gameId}}/moves
+Content-Type: application/json
+
+{
+  "row": 1,
+  "col": 3
+}
+
+### Make a move - Middle Left (2,1)
+POST {{baseUrl}}/api/v1/games/{{gameId}}/moves
+Content-Type: application/json
+
+{
+  "row": 2,
+  "col": 1
+}
+
+### Make a move - Middle Right (2,3)
+POST {{baseUrl}}/api/v1/games/{{gameId}}/moves
+Content-Type: application/json
+
+{
+  "row": 2,
+  "col": 3
+}
+
+### Make a move - Bottom Left (3,1)
+POST {{baseUrl}}/api/v1/games/{{gameId}}/moves
+Content-Type: application/json
+
+{
+  "row": 3,
+  "col": 1
+}
+
+### Make a move - Bottom Center (3,2)
+POST {{baseUrl}}/api/v1/games/{{gameId}}/moves
+Content-Type: application/json
+
+{
+  "row": 3,
+  "col": 2
+}
+
+### Make a move - Bottom Right (3,3)
+POST {{baseUrl}}/api/v1/games/{{gameId}}/moves
+Content-Type: application/json
+
+{
+  "row": 3,
+  "col": 3
+}
+
+###
+# =============================================================================
+# BOARD STATUS
+# =============================================================================
+###
+
+### Get board state
+GET {{baseUrl}}/api/v1/games/{{gameId}}/board
+
+###
+# =============================================================================
+# GAME CLEANUP
+# =============================================================================
+###
+
+### Delete a game
+DELETE {{baseUrl}}/api/v1/games/{{gameId}}
+
+###
+# =============================================================================
+# ERROR CASES - Testing invalid inputs
+# =============================================================================
+###
+
+### Invalid move - out of bounds (row too high)
+POST {{baseUrl}}/api/v1/games/{{gameId}}/moves
+Content-Type: application/json
+
+{
+  "row": 4,
+  "col": 2
+}
+
+### Invalid move - out of bounds (col too low)
+POST {{baseUrl}}/api/v1/games/{{gameId}}/moves
+Content-Type: application/json
+
+{
+  "row": 2,
+  "col": 0
+}
+
+### Invalid move - occupied square (make same move twice)
+POST {{baseUrl}}/api/v1/games/{{gameId}}/moves
+Content-Type: application/json
+
+{
+  "row": 2,
+  "col": 2
+}
+
+### Get non-existent game
+GET {{baseUrl}}/api/v1/games/00000000-0000-0000-0000-000000000000
+
+### Delete non-existent game
+DELETE {{baseUrl}}/api/v1/games/00000000-0000-0000-0000-000000000000
+
+### Create game with invalid difficulty
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "pvai",
+  "player_symbol": "X",
+  "ai_difficulty": "impossible"
+}
+
+### Create game with invalid mode
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "invalid_mode",
+  "player_symbol": "X"
+}
+
+###
+# =============================================================================
+# COMPLETE GAME FLOW - Copy this section and update gameId manually
+# =============================================================================
+###
+
+### STEP 1: Create a new game
+# @name fullGame
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "pvai",
+  "player_symbol": "X",
+  "ai_difficulty": "beginner"
+}
+
+### STEP 2: Move 1 - You play center
+POST {{baseUrl}}/api/v1/games/{{fullGame.response.body.game_id}}/moves
+Content-Type: application/json
+
+{
+  "row": 2,
+  "col": 2
+}
+
+### STEP 3: Move 2 - You play top-left
+POST {{baseUrl}}/api/v1/games/{{fullGame.response.body.game_id}}/moves
+Content-Type: application/json
+
+{
+  "row": 1,
+  "col": 1
+}
+
+### STEP 4: Move 3 - You play bottom-right
+POST {{baseUrl}}/api/v1/games/{{fullGame.response.body.game_id}}/moves
+Content-Type: application/json
+
+{
+  "row": 3,
+  "col": 3
+}
+
+### STEP 5: Check final game state
+GET {{baseUrl}}/api/v1/games/{{fullGame.response.body.game_id}}
+
+### STEP 6: Clean up - delete game
+DELETE {{baseUrl}}/api/v1/games/{{fullGame.response.body.game_id}}
+
+###
+# =============================================================================
+# TESTING DIFFERENT AI DIFFICULTIES
+# =============================================================================
+###
+
+### Test Random AI
+# @name randomAI
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "pvai",
+  "player_symbol": "X",
+  "ai_difficulty": "random"
+}
+
+### Test Beginner AI
+# @name beginnerAI
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "pvai",
+  "player_symbol": "X",
+  "ai_difficulty": "beginner"
+}
+
+### Test Intermediate AI
+# @name intermediateAI
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "pvai",
+  "player_symbol": "X",
+  "ai_difficulty": "intermediate"
+}
+
+### Test Advanced AI
+# @name advancedAI
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "pvai",
+  "player_symbol": "X",
+  "ai_difficulty": "advanced"
+}
+
+### Test Expert AI (Perfect play - hard to beat!)
+# @name expertAI
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "pvai",
+  "player_symbol": "X",
+  "ai_difficulty": "expert"
+}
+
+###
+# =============================================================================
+# PvP MODE TESTING
+# =============================================================================
+###
+
+### Create PvP game
+# @name pvpGame
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "pvp",
+  "player_symbol": "X"
+}
+
+### Player 1 (X) move
+POST {{baseUrl}}/api/v1/games/{{pvpGame.response.body.game_id}}/moves
+Content-Type: application/json
+
+{
+  "row": 2,
+  "col": 2
+}
+
+### Player 2 (O) move
+POST {{baseUrl}}/api/v1/games/{{pvpGame.response.body.game_id}}/moves
+Content-Type: application/json
+
+{
+  "row": 1,
+  "col": 1
+}
+
+### Player 1 (X) move
+POST {{baseUrl}}/api/v1/games/{{pvpGame.response.body.game_id}}/moves
+Content-Type: application/json
+
+{
+  "row": 2,
+  "col": 1
+}
+
+### Player 2 (O) move
+POST {{baseUrl}}/api/v1/games/{{pvpGame.response.body.game_id}}/moves
+Content-Type: application/json
+
+{
+  "row": 2,
+  "col": 3
+}
+
+### Player 1 (X) move
+POST {{baseUrl}}/api/v1/games/{{pvpGame.response.body.game_id}}/moves
+Content-Type: application/json
+
+{
+  "row": 3,
+  "col": 3
+}
+
+### Check PvP game state
+GET {{baseUrl}}/api/v1/games/{{pvpGame.response.body.game_id}}
+
+### Delete PvP game
+DELETE {{baseUrl}}/api/v1/games/{{pvpGame.response.body.game_id}}
