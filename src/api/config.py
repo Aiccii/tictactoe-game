@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     db_user: str = "tictactoe_user"
     db_password: str = "tictactoe_password"
 
+    # ML Service Settings
+    ml_service_url: str = "http://localhost:8000"
+    ml_service_timeout: float = 5.0
+
     @property
     def database_url(self) -> str:
         """Get database connection URL."""

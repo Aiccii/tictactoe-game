@@ -33,8 +33,9 @@ services:
       DB_NAME: tictactoe
       DB_USER: tictactoe_user
       DB_PASSWORD: tictactoe_password
+      ML_SERVICE_URL: http://host.docker.internal:8000
     ports:
-      - "8000:8000"
+      - "8001:8000"
     depends_on:
       postgres:
         condition: service_healthy
