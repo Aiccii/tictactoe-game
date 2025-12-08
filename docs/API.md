@@ -3,16 +3,17 @@
 ## Overview
 
 The TicTacToe REST API provides endpoints for:
-- Starting new games (player vs AI or player vs player)
-- Making moves (both player and AI moves)
-- Managing game state
-- Recording game outcomes
+- Playing games against MCTS-based AI (multiple difficulty levels)
+- Playing games against ML-based AI (neural network predictions)
+- Player vs Player games
+- Managing game state and history
 
-## Base URL
+## Base URLs
 
-```
-http://localhost:8000/api/v1
-```
+| Service | URL | Description |
+|---------|-----|-------------|
+| TicTacToe API | `http://localhost:8001` | Main game API |
+| ML Service | `http://localhost:8000` | Neural network predictions |
 
 ## Authentication
 
@@ -20,27 +21,53 @@ Currently, no authentication is required. In production, implement JWT or OAuth2
 
 ---
 
-## Endpoints
+## Health Endpoints
 
-### 1. Game Start
+### API Health Check
 
-**Endpoint:** `POST /game_start`
+**Endpoint:** `GET /health`
 
-**Description:** Initialize a new game with specified configuration.
+**Response (200 OK):**
+
+```json
+{
+  "status": "healthy",
+  "database": "healthy",
+  "version": "1.0.0"
+}
+```
+
+### ML Service Health Check
+
+**Endpoint:** `GET /api/v1/ml-games/health`
+
+**Response (200 OK):**
+
+```json
+{
+  "ml_service_available": true,
+  "ml_service_url": "http://localhost:8000"
+}
+```
+
+---
+
+## MCTS AI Games (`/api/v1/games`)
+
+### Create Game
+
+**Endpoint:** `POST /api/v1/games`
+
+**Description:** Start a new game against MCTS-based AI or another player.
 
 **Request Body:**
 
 ```json
 {
-  "game_mode": "player_vs_ai",
-  "ai_type": "prefixed",
+  "mode": "pvai",
+  "player_symbol": "X",
   "ai_difficulty": "intermediate",
-  "player_x": {
-    "player_id": "player_123",
-    "username": "john_doe",
-    "skill_level": "beginner"
-  },
-  "player_o": null
+  "adaptive_difficulty": false
 }
 ```
 
@@ -48,74 +75,92 @@ Currently, no authentication is required. In production, implement JWT or OAuth2
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `game_mode` | string | Yes | Either `"player_vs_ai"` or `"player_vs_player"` |
-| `ai_type` | string | If `player_vs_ai` | `"adaptive"` (learns from player) or `"prefixed"` (fixed difficulty) |
-| `ai_difficulty` | string | If `prefixed` | One of: `random`, `beginner`, `intermediate`, `advanced`, `expert` |
-| `player_x` | PlayerInfo | Yes | Information about player X (always the human in player_vs_ai) |
-| `player_o` | PlayerInfo | If `player_vs_player` | Information about player O |
-
-**PlayerInfo Structure:**
-
-```json
-{
-  "player_id": "unique_player_id",
-  "username": "player_name",
-  "skill_level": "beginner"  // Optional
-}
-```
+| `mode` | string | Yes | `"pvai"` (vs AI) or `"pvp"` (vs player) |
+| `player_symbol` | string | Yes | `"X"` or `"O"` - your symbol |
+| `ai_difficulty` | string | If pvai | `random`, `beginner`, `intermediate`, `advanced`, `expert` |
+| `adaptive_difficulty` | boolean | No | Enable adaptive difficulty based on player stats |
+| `player1_info` | object | If adaptive | Player statistics for adaptive difficulty |
 
 **Response (201 Created):**
 
 ```json
 {
-  "game_id": "game_abc123def456",
-  "game_mode": "player_vs_ai",
-  "ai_type": "prefixed",
+  "game_id": "550e8400-e29b-41d4-a716-446655440000",
+  "mode": "pvai",
+  "player_symbol": "X",
+  "ai_symbol": "O",
   "ai_difficulty": "intermediate",
-  "board": [
-    [" ", " ", " "],
-    [" ", " ", " "],
-    [" ", " ", " "]
-  ],
+  "board": [[null, null, null], [null, null, null], [null, null, null]],
   "current_player": "X",
-  "legal_moves": [[1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3], [3, 1], [3, 2], [3, 3]],
-  "game_status": "ongoing",
-  "turn_number": 0,
-  "created_at": "2025-12-01T10:30:00"
+  "status": "ongoing",
+  "game_over": false,
+  "winner": null,
+  "winning_line": null,
+  "created_at": "2025-12-08T10:30:00Z",
+  "ai_first_move": null
 }
 ```
 
-**Example:**
+### Get Game State
 
-```bash
-curl -X POST http://localhost:8000/api/v1/game_start \
-  -H "Content-Type: application/json" \
-  -d '{
-    "game_mode": "player_vs_ai",
-    "ai_type": "prefixed",
-    "ai_difficulty": "intermediate",
-    "player_x": {
-      "player_id": "player_123",
-      "username": "john_doe",
-      "skill_level": "beginner"
-    }
-  }'
+**Endpoint:** `GET /api/v1/games/{game_id}`
+
+**Response (200 OK):**
+
+```json
+{
+  "game_id": "550e8400-e29b-41d4-a716-446655440000",
+  "mode": "pvai",
+  "player_symbol": "X",
+  "ai_symbol": "O",
+  "ai_difficulty": "intermediate",
+  "board": [["X", null, null], [null, "O", null], [null, null, null]],
+  "current_player": "X",
+  "status": "ongoing",
+  "game_over": false,
+  "winner": null,
+  "winning_line": null,
+  "created_at": "2025-12-08T10:30:00Z"
+}
 ```
 
----
+### List Games
 
-### 2. Player Move
+**Endpoint:** `GET /api/v1/games`
 
-**Endpoint:** `POST /move/player`
+**Query Parameters:**
 
-**Description:** Submit a move from the player.
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `game_status` | string | Filter by status: `ongoing`, `x_wins`, `o_wins`, `draw` |
+
+**Response (200 OK):**
+
+```json
+{
+  "games": [
+    {
+      "game_id": "550e8400-e29b-41d4-a716-446655440000",
+      "mode": "pvai",
+      "status": "ongoing",
+      "current_player": "X",
+      "created_at": "2025-12-08T10:30:00Z"
+    }
+  ],
+  "total": 1
+}
+```
+
+### Make Move
+
+**Endpoint:** `POST /api/v1/games/{game_id}/moves`
+
+**Description:** Make a move. In pvai mode, AI responds automatically.
 
 **Request Body:**
 
 ```json
 {
-  "game_id": "game_abc123def456",
-  "player_id": "player_123",
   "row": 2,
   "col": 2
 }
@@ -125,245 +170,174 @@ curl -X POST http://localhost:8000/api/v1/game_start \
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `game_id` | string | Yes | Game identifier from game_start |
-| `player_id` | string | Yes | ID of the player making the move |
-| `row` | integer | Yes | Row coordinate (1-based: 1..3) |
-| `col` | integer | Yes | Column coordinate (1-based: 1..3) |
+| `row` | integer | Yes | Row (1-3) |
+| `col` | integer | Yes | Column (1-3) |
 
 **Response (200 OK):**
 
 ```json
 {
-  "game_id": "game_abc123def456",
-  "player_id": "player_123",
-  "row": 2,
-  "col": 2,
-  "board": [
-    [" ", " ", " "],
-    [" ", "X", " "],
-    [" ", " ", " "]
-  ],
-  "current_player": "O",
-  "legal_moves": [[1, 1], [1, 2], [1, 3], [2, 1], [2, 3], [3, 1], [3, 2], [3, 3]],
-  "game_status": "ongoing",
-  "turn_number": 1,
-  "next_action": "get_ai_move"
-}
-```
-
-**Fields in Response:**
-
-| Field | Description |
-|-------|-------------|
-| `next_action` | What should happen next: `await_player_move`, `get_ai_move`, or `game_over` |
-| `game_status` | Current status: `ongoing`, `win`, or `draw` |
-
-**Errors:**
-
-- `400 Bad Request`: Invalid move (occupied cell, wrong player, game not ongoing)
-- `404 Not Found`: Game not found
-- `422 Unprocessable Entity`: Invalid request body (out of bounds coordinates)
-
-**Example:**
-
-```bash
-curl -X POST http://localhost:8000/api/v1/move/player \
-  -H "Content-Type: application/json" \
-  -d '{
-    "game_id": "game_abc123def456",
-    "player_id": "player_123",
+  "human_move": {
     "row": 2,
-    "col": 2
-  }'
+    "col": 2,
+    "think_time_ms": 5
+  },
+  "ai_move": {
+    "row": 1,
+    "col": 1,
+    "think_time_ms": 324
+  },
+  "board": [["O", null, null], [null, "X", null], [null, null, null]],
+  "current_player": "X",
+  "status": "ongoing",
+  "game_over": false,
+  "winner": null,
+  "winning_line": null
+}
 ```
 
----
+### Get Board State
 
-### 3. AI Move
-
-**Endpoint:** `POST /move/ai`
-
-**Description:** Get the AI's next move.
-
-**Query Parameters:**
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `game_id` | string | Yes | Game identifier |
-
-**Request Body:** Empty (no body required)
+**Endpoint:** `GET /api/v1/games/{game_id}/board`
 
 **Response (200 OK):**
 
 ```json
 {
-  "game_id": "game_abc123def456",
-  "ai_player": "O",
-  "row": 1,
-  "col": 1,
-  "board": [
-    ["O", " ", " "],
-    [" ", "X", " "],
-    [" ", " ", " "]
-  ],
+  "board": [["X", null, null], [null, "O", null], [null, null, null]],
   "current_player": "X",
-  "legal_moves": [[1, 2], [1, 3], [2, 1], [2, 3], [3, 1], [3, 2], [3, 3]],
-  "game_status": "ongoing",
-  "turn_number": 2,
-  "move_stats": {
-    "move": [1, 1],
-    "mcts_used": true,
-    "random": false,
-    "visit_counts": {"(1, 1)": 523, "(1, 2)": 445, ...},
-    "evaluations": {"(1, 1)": 0.65, "(1, 2)": 0.42, ...},
-    "total_simulations": 500,
-    "exploration_constant": 1.414
-  }
+  "status": "ongoing",
+  "legal_moves": [[1, 2], [1, 3], [2, 1], [2, 3], [3, 1], [3, 2], [3, 3]]
 }
 ```
 
-**Fields:**
+### Delete Game
 
-| Field | Description |
-|-------|-------------|
-| `move_stats` | Statistics about AI's decision-making (optional, useful for logging/analysis) |
+**Endpoint:** `DELETE /api/v1/games/{game_id}`
 
-**Errors:**
-
-- `400 Bad Request`: Not a player_vs_ai game or not AI's turn
-- `404 Not Found`: Game not found
-
-**Example:**
-
-```bash
-curl -X POST "http://localhost:8000/api/v1/move/ai?game_id=game_abc123def456"
-```
+**Response:** `204 No Content`
 
 ---
 
-### 4. Game Over
+## ML AI Games (`/api/v1/ml-games`)
 
-**Endpoint:** `POST /game_over`
+Play against a neural network-based AI that uses trained models for move prediction.
 
-**Description:** Record the end of a game.
+### Create ML Game
+
+**Endpoint:** `POST /api/v1/ml-games`
+
+**Description:** Start a new game against the ML AI.
 
 **Request Body:**
 
 ```json
 {
-  "game_id": "game_abc123def456",
-  "winner": "X",
-  "game_status": "win",
-  "move_history": [
-    [1, 1, "X"],
-    [2, 1, "O"],
-    [2, 2, "X"],
-    [3, 1, "O"],
-    [3, 3, "X"]
-  ],
-  "final_board": [
-    ["X", " ", " "],
-    ["O", "X", " "],
-    ["O", " ", "X"]
-  ],
-  "total_turns": 5
+  "player_symbol": "X"
 }
 ```
 
-**Parameters:**
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `game_id` | string | Yes | Game identifier |
-| `winner` | string or null | Yes | Winner token: `"X"`, `"O"`, or `null` for draw |
-| `game_status` | string | Yes | `"win"` or `"draw"` |
-| `move_history` | array | Yes | List of moves: `[row, col, player]` with 1-based coords |
-| `final_board` | array | Yes | 3x3 final board state |
-| `total_turns` | integer | Yes | Total moves made |
-
-**Response (200 OK):**
+**Response (201 Created):**
 
 ```json
 {
-  "game_id": "game_abc123def456",
-  "winner": "X",
-  "result": "win",
-  "summary": "Player X won the game",
-  "recorded_at": "2025-12-01T10:35:00"
-}
-```
-
-**Errors:**
-
-- `400 Bad Request`: Game still ongoing
-- `404 Not Found`: Game not found
-
-**Example:**
-
-```bash
-curl -X POST http://localhost:8000/api/v1/game_over \
-  -H "Content-Type: application/json" \
-  -d '{
-    "game_id": "game_abc123def456",
-    "winner": "X",
-    "game_status": "win",
-    "move_history": [[1, 1, "X"], [2, 1, "O"], [2, 2, "X"], [3, 1, "O"], [3, 3, "X"]],
-    "final_board": [["X", " ", " "], ["O", "X", " "], ["O", " ", "X"]],
-    "total_turns": 5
-  }'
-```
-
----
-
-### 5. Get Game State
-
-**Endpoint:** `GET /game/{game_id}`
-
-**Description:** Retrieve current state of a game.
-
-**Response (200 OK):**
-
-```json
-{
-  "game_id": "game_abc123def456",
-  "board": [
-    [" ", " ", " "],
-    [" ", "X", " "],
-    [" ", " ", " "]
-  ],
-  "current_player": "O",
-  "game_status": "ongoing",
-  "turn_number": 1,
+  "game_id": "660e8400-e29b-41d4-a716-446655440001",
+  "player_symbol": "X",
+  "ml_symbol": "O",
+  "board": [[null, null, null], [null, null, null], [null, null, null]],
+  "current_player": "X",
+  "status": "ongoing",
+  "game_over": false,
   "winner": null,
-  "legal_moves": [[1, 1], [1, 2], [1, 3], [2, 1], [2, 3], [3, 1], [3, 2], [3, 3]],
-  "move_history": [[2, 2, "X"]]
+  "created_at": "2025-12-08T10:30:00Z",
+  "ml_first_move": null
 }
 ```
 
-**Errors:**
+### Get ML Game State
 
-- `404 Not Found`: Game not found
-
-**Example:**
-
-```bash
-curl http://localhost:8000/api/v1/game/game_abc123def456
-```
-
----
-
-### 6. Health Check
-
-**Endpoint:** `GET /health`
+**Endpoint:** `GET /api/v1/ml-games/{game_id}`
 
 **Response (200 OK):**
 
 ```json
 {
-  "status": "healthy",
-  "version": "1.0.0"
+  "game_id": "660e8400-e29b-41d4-a716-446655440001",
+  "player_symbol": "X",
+  "ml_symbol": "O",
+  "board": [["X", null, null], [null, "O", null], [null, null, null]],
+  "current_player": "X",
+  "status": "ongoing",
+  "game_over": false,
+  "winner": null,
+  "created_at": "2025-12-08T10:30:00Z"
 }
 ```
+
+### List ML Games
+
+**Endpoint:** `GET /api/v1/ml-games`
+
+**Response (200 OK):**
+
+```json
+{
+  "games": [
+    {
+      "game_id": "660e8400-e29b-41d4-a716-446655440001",
+      "player_symbol": "X",
+      "ml_symbol": "O",
+      "status": "ongoing",
+      "current_player": "X",
+      "created_at": "2025-12-08T10:30:00Z"
+    }
+  ],
+  "total": 1
+}
+```
+
+### Make Move in ML Game
+
+**Endpoint:** `POST /api/v1/ml-games/{game_id}/moves`
+
+**Description:** Make a move. ML AI responds automatically.
+
+**Request Body:**
+
+```json
+{
+  "row": 1,
+  "col": 1
+}
+```
+
+**Response (200 OK):**
+
+```json
+{
+  "human_move": {
+    "row": 1,
+    "col": 1,
+    "think_time_ms": 2
+  },
+  "ml_move": {
+    "row": 2,
+    "col": 2,
+    "think_time_ms": 45
+  },
+  "board": [["X", null, null], [null, "O", null], [null, null, null]],
+  "current_player": "X",
+  "status": "ongoing",
+  "game_over": false,
+  "winner": null
+}
+```
+
+### Delete ML Game
+
+**Endpoint:** `DELETE /api/v1/ml-games/{game_id}`
+
+**Response:** `204 No Content`
 
 ---
 
@@ -382,46 +356,7 @@ All coordinates use **1-based indexing**:
 
 ---
 
-## Game Flow
-
-### Player vs AI
-
-```
-1. POST /game_start (player_vs_ai, prefixed/adaptive)
-2. Display initial board
-3. Player makes move: POST /move/player
-4. If game_status != "ongoing", go to step 6
-5. If next_action == "get_ai_move":
-   a. POST /move/ai
-   b. Display new board
-   c. Go to step 4
-6. POST /game_over (record result)
-7. End game
-```
-
-### Player vs Player
-
-```
-1. POST /game_start (player_vs_player)
-2. Display initial board
-3. Player X makes move: POST /move/player
-4. If game_status != "ongoing", go to step 6
-5. Player O makes move: POST /move/player, go to step 4
-6. POST /game_over (record result)
-7. End game
-```
-
----
-
-## Difficulty Levels (Player vs AI)
-
-### Adaptive Mode
-The AI automatically adjusts difficulty based on player performance:
-- If player wins >70%: increase difficulty
-- If player wins <30%: decrease difficulty
-- Otherwise: maintain current difficulty
-
-### Prefixed Difficulties
+## AI Difficulty Levels (MCTS)
 
 | Level | Iterations | Epsilon | Description |
 |-------|-----------|---------|-------------|
@@ -431,6 +366,12 @@ The AI automatically adjusts difficulty based on player performance:
 | `advanced` | 2000 | 0.02 | Strong play, rare mistakes |
 | `expert` | 5000 | 0.0 | Perfect play, optimal moves |
 
+## ML AI
+
+The ML AI uses trained RandomForest models:
+- **Policy Model**: Predicts best move (~69% accuracy)
+- **Value Model**: Evaluates board positions (R² = 0.73)
+
 ---
 
 ## Error Handling
@@ -439,9 +380,9 @@ All errors follow a standard format:
 
 ```json
 {
-  "error": "Error message",
-  "detail": "Additional details (if available)",
-  "status_code": 400
+  "error": "error_code",
+  "message": "Human-readable error message",
+  "details": {}
 }
 ```
 
@@ -449,56 +390,106 @@ All errors follow a standard format:
 
 | Status | Meaning |
 |--------|---------|
-| 200 | Success (GET, POST for operations) |
-| 201 | Created (POST for resource creation) |
-| 400 | Bad Request (invalid data, game rules violation) |
+| 200 | Success |
+| 201 | Created |
+| 204 | No Content (successful delete) |
+| 400 | Bad Request (invalid move, game rules violation) |
 | 404 | Not Found (game not found) |
-| 422 | Unprocessable Entity (validation error) |
-| 500 | Internal Server Error |
+| 503 | Service Unavailable (ML service not available) |
+
+### Error Examples
+
+**Invalid Move:**
+```json
+{
+  "error": "invalid_move",
+  "message": "Square (2, 2) is not a valid move",
+  "legal_moves": [[1, 1], [1, 2], [1, 3]]
+}
+```
+
+**Game Not Found:**
+```json
+{
+  "error": "game_not_found",
+  "message": "Game 550e8400-e29b-41d4-a716-446655440000 not found"
+}
+```
+
+**ML Service Unavailable:**
+```json
+{
+  "error": "ml_service_unavailable",
+  "message": "ML service at http://localhost:8000 is not available",
+  "hint": "Make sure the ML API is running"
+}
+```
 
 ---
 
 ## Running the API
 
-### Start the server:
+### Using Docker Compose:
 
 ```bash
-python -m uvicorn src.tictactoe.presentation.api.app:app --reload
+# Start all services (DB + API on port 8001)
+docker-compose up -d
+
+# ML service should already be running on port 8000
 ```
 
-### Access documentation:
+### Manual Start:
 
-- Swagger UI: `http://localhost:8000/api/docs`
-- ReDoc: `http://localhost:8000/api/redoc`
-- OpenAPI JSON: `http://localhost:8000/api/openapi.json`
+```bash
+# Start TicTacToe API
+uvicorn src.api.main:app --port 8001 --reload
+
+# ML API should be running separately on port 8000
+```
+
+### Access Documentation:
+
+- Swagger UI: `http://localhost:8001/docs`
+- ReDoc: `http://localhost:8001/redoc`
 
 ---
 
 ## Testing
 
-Run the test suite:
+### Using HTTP file (VS Code REST Client):
 
 ```bash
-PYTHONPATH=./src python -m pytest tests/presentation/test_api.py -v
+tests/api_tests.http
 ```
 
-Tests cover:
-- Game creation (player vs AI, player vs player)
-- Valid and invalid moves
-- Game state transitions
-- AI move generation
-- Game completion
-- Error handling
+### Using curl:
+
+```bash
+# Create MCTS game
+curl -X POST http://localhost:8001/api/v1/games \
+  -H "Content-Type: application/json" \
+  -d '{"mode": "pvai", "player_symbol": "X", "ai_difficulty": "intermediate"}'
+
+# Create ML game
+curl -X POST http://localhost:8001/api/v1/ml-games \
+  -H "Content-Type: application/json" \
+  -d '{"player_symbol": "X"}'
+```
 
 ---
 
-## Future Enhancements
+## Architecture
 
-- [ ] Database persistence for games and player stats
-- [ ] User authentication and authorization
-- [ ] WebSocket support for real-time game updates
-- [ ] Game statistics and leaderboards
-- [ ] Replay functionality
-- [ ] Move validation with difficulty analysis
-- [ ] Rate limiting
-- [ ] Caching for frequently accessed game states
+```
+┌─────────────────┐     ┌─────────────────┐
+│   Frontend      │────▶│  TicTacToe API  │
+│   (Port 3000)   │     │   (Port 8001)   │
+└─────────────────┘     └────────┬────────┘
+                                 │
+                    ┌────────────┼────────────┐
+                    ▼            ▼            ▼
+              ┌──────────┐ ┌──────────┐ ┌──────────┐
+              │ PostgreSQL│ │ MCTS AI  │ │  ML API  │
+              │ (Port 5432)│ │ (internal)│ │(Port 8000)│
+              └──────────┘ └──────────┘ └──────────┘
+```
