@@ -1,4 +1,4 @@
-"""
+""""
 Interactive command-line TicTacToe game.
 Demonstrates full usage of the GameState API with user input.
 Supports 2-player mode and AI opponent with multiple difficulty levels.
@@ -6,6 +6,7 @@ Supports 2-player mode and AI opponent with multiple difficulty levels.
 
 from tictactoe import GameState
 from tictactoe.ai import TicTacToeAI, DifficultyManager, PlayerStats, DIFFICULTIES
+from tictactoe.ai import MLPlayer, MLServiceError
 
 
 def print_header():
@@ -23,25 +24,28 @@ def select_game_mode() -> str:
     Let user select game mode.
 
     Returns:
-        'pvp' for 2-player or 'ai' for vs AI
+        'pvp' for 2-player, 'ai' for vs AI, or 'ml' for vs ML AI
     """
     print("\n" + "=" * 60)
     print("SELECT GAME MODE")
     print("=" * 60)
     print("1. Two Players (Local)")
-    print("2. Player vs AI")
+    print("2. Player vs AI (MCTS)")
+    print("3. Player vs ML AI (Neural Network)")
     print("=" * 60)
 
     while True:
         try:
-            choice = input("\nEnter your choice (1 or 2): ").strip()
+            choice = input("\nEnter your choice (1, 2, or 3): ").strip()
 
             if choice == "1":
                 return "pvp"
             elif choice == "2":
                 return "ai"
+            elif choice == "3":
+                return "ml"
             else:
-                print("❌ Please enter 1 or 2")
+                print("❌ Please enter 1, 2, or 3")
         except KeyboardInterrupt:
             print("\n\nGame cancelled by user")
             exit(0)
@@ -312,6 +316,99 @@ def play_vs_ai(ai_mode: str, difficulty: str | None):
         print(f"✅ Game saved to {filename}")
 
 
+def play_vs_ml(base_url: str = "http://localhost:8000"):
+    """
+    Player vs ML AI game mode.
+
+    Args:
+        base_url: Base URL of the ML service
+    """
+    print_header()
+    print("🧠 ML AI OPPONENT (Neural Network)")
+    print(f"Connecting to ML service at {base_url}...\n")
+
+    # Create ML player and check connection
+    ml_player = MLPlayer(base_url=base_url)
+
+    if not ml_player.health_check():
+        print("❌ Could not connect to ML service!")
+        print(f"   Make sure the ML API is running at {base_url}")
+        print("   Start it with: uvicorn api:app --port 8000")
+        return
+
+    print("✅ Connected to ML service!")
+    print("You are X, ML AI is O\n")
+
+    game = GameState()
+
+    while game.game_status == "ongoing":
+        print_board(game)
+
+        if game.current_player == "X":
+            # Human player's turn
+            print("Your turn (X)")
+            legal = game.legal_moves()
+            print(f"Legal moves ({len(legal)} available): {legal}")
+
+            while True:
+                row, col = get_move()
+
+                try:
+                    game = game.make_move(row, col)
+                    break
+                except ValueError as e:
+                    print(f"❌ Invalid move: {e}")
+                    print("Please try again.")
+
+        else:
+            # ML AI player's turn
+            print("ML AI's turn (O)")
+            print("ML AI is thinking...")
+
+            try:
+                move = ml_player.choose_move(game)
+                print(f"ML AI plays: {move}")
+                game = game.make_move(move[0], move[1])
+            except MLServiceError as e:
+                print(f"❌ ML service error: {e}")
+                print("Falling back to random move...")
+                import random
+                legal = game.legal_moves()
+                move = random.choice(legal)
+                print(f"Random move: {move}")
+                game = game.make_move(move[0], move[1])
+
+    # Game over
+    print_board(game)
+
+    print("\n" + "=" * 60)
+    print("🏁 GAME OVER")
+    print("=" * 60)
+
+    if game.game_status == "win":
+        if game.winner == "X":
+            print("🎉 You win!")
+        else:
+            print("🧠 ML AI wins!")
+    else:
+        print("🤝 It's a draw!")
+
+    print(f"\nTotal moves: {game.turn_number}")
+    print("\nMove History:")
+    for i, (row, col, player) in enumerate(game.move_history, 1):
+        marker = "You" if player == "X" else "ML AI"
+        print(f"  {i}. {marker:5} ({player}) → ({row}, {col})")
+
+    # Ask to save game
+    save = input("\nSave game to JSON? (y/n): ").strip().lower()
+    if save == 'y':
+        json_str = game.serialize()
+        filename = "tictactoe_ml_game.json"
+        with open(filename, 'w') as f:
+            f.write(json_str)
+        print(f"✅ Game saved to {filename}")
+
+
 def play_game():
     """Main game controller."""
     # Select game mode
@@ -319,6 +416,8 @@ def play_game():
 
     if mode == "pvp":
         play_pvp()
+    elif mode == "ml":
+        play_vs_ml()
     else:
         # AI mode - select adaptive or fixed
         ai_mode, difficulty = select_ai_mode()

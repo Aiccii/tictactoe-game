@@ -41,6 +41,7 @@ from .difficulty import (
     describe_difficulty
 )
 from .ai_player import TicTacToeAI, create_ai
+from .ml_player import MLPlayer, MLServiceError, create_ml_player
 from .difficulty_manager import (
     DifficultyManager,
     PlayerStats,
@@ -81,6 +82,11 @@ __all__ = [
     # AI Player
     "TicTacToeAI",
     "create_ai",
+
+    # ML Player
+    "MLPlayer",
+    "MLServiceError",
+    "create_ml_player",
 
     # Difficulty Management
     "DifficultyManager",
