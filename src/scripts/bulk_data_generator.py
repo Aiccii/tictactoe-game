@@ -60,6 +60,46 @@ def export_moves_to_parquet(out_path: str = "data/raw/moves_v1.parquet"):
     conn.close()
 
 
+def calculate_combination_weight(diff_x: str, diff_o: str) -> float:
+    """
+    Calculate weight multiplier for a difficulty combination.
+
+    Higher weights for mismatched difficulties (which produce more decisive outcomes).
+    Lower weights for matched difficulties (which produce more draws).
+
+    Weighting:
+    - Same difficulty (e.g., expert vs expert): 1.0x (mostly draws)
+    - One level apart (e.g., advanced vs expert): 2.0x (more wins/losses)
+    - Two levels apart (e.g., intermediate vs expert): 3.0x (many wins/losses)
+    - Three+ levels apart: 4.0x (guaranteed wins/losses)
+
+    Args:
+        diff_x: Difficulty of X player
+        diff_o: Difficulty of O player
+
+    Returns:
+        Weight multiplier (1.0 to 4.0)
+    """
+    difficulty_order = ["beginner", "intermediate", "advanced", "expert"]
+
+    try:
+        x_index = difficulty_order.index(diff_x)
+        o_index = difficulty_order.index(diff_o)
+    except ValueError:
+        return 1.0
+
+    level_diff = abs(x_index - o_index)
+
+    if level_diff == 0:
+        return 1.0
+    elif level_diff == 1:
+        return 2.0
+    elif level_diff == 2:
+        return 3.0
+    else:  # level_diff >= 3
+        return 4.0
+
+
 def main():
     """Run the complete bulk data generation pipeline."""
     # Parse arguments
@@ -68,25 +108,31 @@ def main():
     # Get all difficulty levels (excluding 'random' for training data quality)
     difficulty_levels = [d for d in DIFFICULTIES.keys() if d != "random"]
 
-    # Generate all combinations
+    # Generate all combinations with weights
     all_combinations = list(product(difficulty_levels, repeat=2))
+    weighted_combinations = [
+        (combo, calculate_combination_weight(combo[0], combo[1]))
+        for combo in all_combinations
+    ]
+
     total_combinations = len(all_combinations)
-    total_games = games_per_combination * total_combinations
+    total_games = sum(games_per_combination * weight for _, weight in weighted_combinations)
 
     print("\n" + "=" * 70)
     print("BULK DATA GENERATOR FOR TICTACTOE AI")
     print("=" * 70)
     print()
     print(f"Configuration:")
-    print(f"  Games per combination: {games_per_combination}")
+    print(f"  Base games per combination: {games_per_combination}")
     print(f"  Difficulty levels: {', '.join(difficulty_levels)}")
     print(f"  Total combinations: {total_combinations}")
-    print(f"  Total games to generate: {total_games}")
+    print(f"  Total games to generate: {int(total_games)} (with weighted multipliers)")
     print(f"  Database: {DB_HOST}:{DB_PORT}/{DB_NAME}")
     print()
-    print("Combinations to generate:")
-    for i, (diff_x, diff_o) in enumerate(all_combinations, 1):
-        print(f"  {i:2d}. {diff_x:12s} vs {diff_o:12s}")
+    print("Combinations to generate (with weights for decisive outcomes):")
+    for i, ((diff_x, diff_o), weight) in enumerate(weighted_combinations, 1):
+        actual_games = int(games_per_combination * weight)
+        print(f"  {i:2d}. {diff_x:12s} vs {diff_o:12s} → {actual_games:3d} games (weight: {weight}x)")
     print()
 
     # Step 1: Set up database logging
@@ -128,21 +174,22 @@ def main():
             if current == total:
                 sys.stderr.write("\n")
 
-        for combo_index, (difficulty_x, difficulty_o) in enumerate(all_combinations, 1):
-            print(f"\n{combo_index}/{total_combinations}: Generating {games_per_combination} games")
+        for combo_index, ((difficulty_x, difficulty_o), weight) in enumerate(weighted_combinations, 1):
+            actual_games = int(games_per_combination * weight)
+            print(f"\n{combo_index}/{total_combinations}: Generating {actual_games} games (weight: {weight}x)")
             print(f"   AI X: {difficulty_x:12s} vs AI O: {difficulty_o:12s}")
 
             manager = SelfPlayManager(difficulty_x, difficulty_o)
 
             logs = manager.generate_games(
-                games_per_combination,
+                actual_games,
                 lambda curr, tot: progress_callback_direct(curr, tot, combo_index, total_combinations)
             )
 
             total_moves_generated += len(logs)
-            games_completed += games_per_combination
+            games_completed += actual_games
 
-            print(f"   ✅ Generated {len(logs)} moves from {games_per_combination} games")
+            print(f"   ✅ Generated {len(logs)} moves from {actual_games} games")
 
         print(f"\n✅ All combinations complete!")
         print(f"   Total games: {games_completed}")
