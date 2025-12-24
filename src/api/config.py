@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     # RabbitMQ Settings
     rabbitmq_host: str = "localhost"
     rabbitmq_port: int = 5672
+    rabbitmq_user: str = "guest"
+    rabbitmq_password: str = "guest"
 
     @property
     def database_url(self) -> str:

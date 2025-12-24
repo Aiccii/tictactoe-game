@@ -12,7 +12,8 @@ if TYPE_CHECKING:
 class RabbitMQConsumer:
     """Consumes commands from platform and publishes responses."""
 
-    def __init__(self, game_service: "GameService", host: str, port: int):
+    def __init__(self, game_service: "GameService", host: str, port: int,
+                 username: str = "guest", password: str = "guest"):
         """
         Initialize RabbitMQ consumer.
 
@@ -20,17 +21,26 @@ class RabbitMQConsumer:
             game_service: game service instance for handling game operations
             host: rabbitmq host
             port: rabbitmq port
+            username: rabbitmq username
+            password: rabbitmq password
         """
         self.game_service = game_service
         self.host = host
         self.port = port
+        self.username = username
+        self.password = password
         self.connection = None
         self.channel = None
 
     def connect(self):
         """Establish connection to RabbitMQ and declare topology."""
+        credentials = pika.PlainCredentials(self.username, self.password)
         self.connection = pika.BlockingConnection(
-            pika.ConnectionParameters(host=self.host, port=self.port)
+            pika.ConnectionParameters(
+                host=self.host,
+                port=self.port,
+                credentials=credentials
+            )
         )
         self.channel = self.connection.channel()
 
@@ -62,14 +72,23 @@ class RabbitMQConsumer:
 
     def start(self):
         """Start consuming messages in a background thread."""
-        self.connect()
-        self.channel.basic_consume(
-            queue='tictactoe.commands',
-            on_message_callback=self._on_message,
-            auto_ack=True
-        )
+        def consume():
+            while True:
+                try:
+                    self.connect()
+                    self.channel.basic_consume(
+                        queue='tictactoe.commands',
+                        on_message_callback=self._on_message,
+                        auto_ack=True
+                    )
+                    print("RabbitMQ consumer connected and listening on tictactoe.commands")
+                    self.channel.start_consuming()
+                except Exception as e:
+                    print(f"RabbitMQ connection lost: {e}, reconnecting in 5s...")
+                    import time
+                    time.sleep(5)
 
-        thread = threading.Thread(target=self.channel.start_consuming)
+        thread = threading.Thread(target=consume)
         thread.daemon = True
         thread.start()
         print("RabbitMQ consumer started, listening on tictactoe.commands")

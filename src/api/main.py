@@ -41,7 +41,9 @@ async def lifespan(app: FastAPI):
         rabbitmq_consumer = RabbitMQConsumer(
             game_service=game_service,
             host=settings.rabbitmq_host,
-            port=settings.rabbitmq_port
+            port=settings.rabbitmq_port,
+            username=settings.rabbitmq_user,
+            password=settings.rabbitmq_password
         )
         rabbitmq_consumer.start()
         print("RabbitMQ consumer started successfully")
