@@ -1,6 +1,7 @@
 """Game management API routes."""
 from fastapi import APIRouter, HTTPException, Depends, status
 from typing import Optional
+from pydantic import BaseModel
 
 from ..models import (
     CreateGameRequest,
@@ -13,11 +14,31 @@ from ..models import (
     GameSummary,
 )
 from ..services import GameService
-from ..services.game_service import GameNotFoundError, InvalidMoveError
+from ..services.game_service import GameNotFoundError, InvalidMoveError, MLServiceUnavailableError
 from ..dependencies import get_game_service
 
 
+class MLHealthResponse(BaseModel):
+    """ML service health status."""
+    ml_service_available: bool
+    ml_service_url: str
+
+
 router = APIRouter(prefix="/api/v1/games", tags=["games"])
+
+
+@router.get(
+    "/ml-health",
+    response_model=MLHealthResponse,
+    summary="Check ML service health",
+    description="Check if the ML service is available and responding. Use this before creating pvml games."
+)
+async def ml_health_check(
+    game_service: GameService = Depends(get_game_service)
+) -> MLHealthResponse:
+    """Check ML service availability."""
+    health_info = game_service.ml_health_check()
+    return MLHealthResponse(**health_info)
 
 
 @router.post(
@@ -25,7 +46,7 @@ router = APIRouter(prefix="/api/v1/games", tags=["games"])
     response_model=GameResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a new game",
-    description="Start a new TicTacToe game. Supports both PvP and PvAI modes. If AI plays X, it will make the first move automatically. For adaptive difficulty, provide player statistics."
+    description="Start a new TicTacToe game. Supports PvP, PvAI (MCTS), and PvML (neural network) modes. If AI plays X, it will make the first move automatically."
 )
 async def create_game(
     request: CreateGameRequest,
@@ -46,6 +67,15 @@ async def create_game(
         game_info.pop("ai_instance", None)
 
         return GameResponse(**game_info)
+    except MLServiceUnavailableError as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": "ml_service_unavailable",
+                "message": str(e),
+                "hint": "Make sure the ML API is running"
+            }
+        )
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -144,10 +174,11 @@ async def list_games(
     "/{game_id}/moves",
     response_model=MoveResponse,
     summary="Make a move",
-    description="Make a move in the game. If playing against AI, the AI will automatically respond with its move.",
+    description="Make a move in the game. If playing against AI (MCTS or ML), the AI will automatically respond with its move.",
     responses={
         400: {"model": ErrorResponse, "description": "Invalid move"},
-        404: {"model": ErrorResponse, "description": "Game not found"}
+        404: {"model": ErrorResponse, "description": "Game not found"},
+        503: {"model": ErrorResponse, "description": "ML service unavailable (for pvml games)"}
     }
 )
 async def make_move(
@@ -163,6 +194,15 @@ async def make_move(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"error": "game_not_found", "message": str(e)}
+        )
+    except MLServiceUnavailableError as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": "ml_service_unavailable",
+                "message": str(e),
+                "hint": "Make sure the ML API is running"
+            }
         )
     except InvalidMoveError as e:
         raise HTTPException(

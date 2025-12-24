@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 import psycopg2
 
 from .config import settings
-from .routes import games_router, ml_games_router
+from .routes import games_router
 
 
 @asynccontextmanager
@@ -55,7 +55,6 @@ app.add_middleware(
 
 # Include routers
 app.include_router(games_router)
-app.include_router(ml_games_router)
 
 
 @app.get("/", tags=["health"])

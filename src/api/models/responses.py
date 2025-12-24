@@ -20,7 +20,7 @@ class GameResponse(BaseModel):
     """Response containing full game state."""
 
     game_id: str = Field(description="Unique game identifier")
-    mode: Literal["pvp", "pvai"]
+    mode: Literal["pvp", "pvai", "pvml"]
     player_symbol: Literal["X", "O"]
     ai_symbol: Optional[Literal["X", "O"]] = None
     ai_difficulty: Optional[str] = None
@@ -65,7 +65,7 @@ class MoveResponse(BaseModel):
     human_move: MoveInfo = Field(description="The move made by the human player")
     ai_move: Optional[MoveInfo] = Field(
         None,
-        description="AI's response move (only in pvai mode)"
+        description="AI's response move (in pvai or pvml mode)"
     )
     board: BoardType = Field(description="Updated board state")
     current_player: Literal["X", "O"] = Field(description="Next player to move")
@@ -88,7 +88,7 @@ class GameSummary(BaseModel):
     """Summary of a game for list responses."""
 
     game_id: str
-    mode: Literal["pvp", "pvai"]
+    mode: Literal["pvp", "pvai", "pvml"]
     status: Literal["ongoing", "x_wins", "o_wins", "draw"]
     current_player: Literal["X", "O"]
     created_at: datetime
