@@ -7,6 +7,11 @@ import psycopg2
 
 from .config import settings
 from .routes import games_router
+from .rabbitmq_consumer import RabbitMQConsumer
+from .services import GameService
+
+# Global consumer reference
+rabbitmq_consumer = None
 
 
 @asynccontextmanager
@@ -16,6 +21,8 @@ async def lifespan(app: FastAPI):
 
     This runs when the application starts and when it shuts down.
     """
+    global rabbitmq_consumer
+
     # Startup: Test database connection
     print("🚀 Starting TicTacToe API...")
     try:
@@ -26,12 +33,40 @@ async def lifespan(app: FastAPI):
         print(f"Database connection failed: {e}")
         print("API will start but database operations will fail")
 
+    # Start RabbitMQ consumer
+    try:
+        game_service = GameService(
+            db_host=settings.db_host,
+            db_port=settings.db_port,
+            db_name=settings.db_name,
+            db_user=settings.db_user,
+            db_password=settings.db_password
+        )
+        rabbitmq_consumer = RabbitMQConsumer(
+            game_service=game_service,
+            host=settings.rabbitmq_host,
+            port=settings.rabbitmq_port,
+            username=settings.rabbitmq_user,
+            password=settings.rabbitmq_password
+        )
+        rabbitmq_consumer.start()
+        print("RabbitMQ consumer started and listening for messages")
+    except Exception as e:
+        print(f"RabbitMQ consumer failed to start: {e}")
+        print("API will work via HTTP but not via RabbitMQ messaging")
+
     print(f"API Documentation available at: http://localhost:8000/docs")
 
     yield
 
     # Shutdown
     print("Shutting down TicTacToe API...")
+    if rabbitmq_consumer:
+        try:
+            rabbitmq_consumer.stop()
+            print("RabbitMQ consumer stopped")
+        except Exception as e:
+            print(f"Error stopping RabbitMQ consumer: {e}")
 
 
 # Create FastAPI application

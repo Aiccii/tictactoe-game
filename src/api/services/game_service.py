@@ -36,6 +36,16 @@ class MLServiceUnavailableError(Exception):
 class GameService:
     """Service for managing TicTacToe games with PostgreSQL storage."""
 
+    def _convert_status(self, game_status: str, winner: Optional[str]) -> str:
+        """Convert engine status to API status format."""
+        if game_status == "ongoing":
+            return "ongoing"
+        elif game_status == "draw":
+            return "draw"
+        elif game_status == "win":
+            return "x_wins" if winner == "X" else "o_wins"
+        return game_status  # fallback
+
     def __init__(self, db_host: str, db_port: int, db_name: str, db_user: str, db_password: str):
         """
         Initialize game service.
@@ -319,7 +329,7 @@ class GameService:
                 "ai_difficulty": actual_difficulty,  # Return the actual difficulty used (None for pvml)
                 "board": self._convert_board_to_api_format(game_state.board_state),
                 "current_player": game_state.current_player,
-                "status": game_state.game_status,
+                "status": self._convert_status(game_state.game_status, game_state.winner),
                 "game_over": game_state.game_status != "ongoing",
                 "winner": game_state.winner,
                 "winning_line": None,
@@ -509,7 +519,7 @@ class GameService:
                 "ai_difficulty": ai_difficulty,
                 "board": self._convert_board_to_api_format(game_state.board_state),
                 "current_player": game_state.current_player,
-                "status": game_state.game_status,
+                "status": self._convert_status(game_state.game_status, game_state.winner),
                 "game_over": game_state.game_status != "ongoing",
                 "winner": game_state.winner,
                 "winning_line": None,
@@ -601,7 +611,7 @@ class GameService:
                 },
                 "board": self._convert_board_to_api_format(game_state.board_state),
                 "current_player": game_state.current_player,
-                "status": game_state.game_status,
+                "status": self._convert_status(game_state.game_status, game_state.winner),
                 "game_over": game_state.game_status != "ongoing",
                 "winner": game_state.winner,
                 "winning_line": None,
@@ -616,7 +626,7 @@ class GameService:
                     SET game_result = %s, end_time = %s
                     WHERE game_id = %s
                     """,
-                    (game_state.game_status, datetime.now(), db_game_id)
+                    (self._convert_status(game_state.game_status, game_state.winner), datetime.now(), db_game_id)
                 )
                 conn.commit()
                 return response
@@ -644,7 +654,7 @@ class GameService:
                 }
                 response["board"] = self._convert_board_to_api_format(game_state.board_state)
                 response["current_player"] = game_state.current_player
-                response["status"] = game_state.game_status
+                response["status"] = self._convert_status(game_state.game_status, game_state.winner)
                 response["game_over"] = game_state.game_status != "ongoing"
                 response["winner"] = game_state.winner
 
@@ -656,7 +666,7 @@ class GameService:
                         SET game_result = %s, end_time = %s
                         WHERE game_id = %s
                         """,
-                        (game_state.game_status, datetime.now(), db_game_id)
+                        (self._convert_status(game_state.game_status, game_state.winner), datetime.now(), db_game_id)
                     )
                     conn.commit()
 
@@ -684,7 +694,7 @@ class GameService:
                     }
                     response["board"] = self._convert_board_to_api_format(game_state.board_state)
                     response["current_player"] = game_state.current_player
-                    response["status"] = game_state.game_status
+                    response["status"] = self._convert_status(game_state.game_status, game_state.winner)
                     response["game_over"] = game_state.game_status != "ongoing"
                     response["winner"] = game_state.winner
 
@@ -696,7 +706,7 @@ class GameService:
                             SET game_result = %s, end_time = %s
                             WHERE game_id = %s
                             """,
-                            (game_state.game_status, datetime.now(), db_game_id)
+                            (self._convert_status(game_state.game_status, game_state.winner), datetime.now(), db_game_id)
                         )
                         conn.commit()
                 except MLServiceError as e:
@@ -848,6 +858,6 @@ class GameService:
         return {
             "board": game_info["board"],
             "current_player": game_info["current_player"],
-            "status": game_info["status"],
+            "status": game_info["status"],  # Already converted in get_game
             "legal_moves": legal_moves
         }

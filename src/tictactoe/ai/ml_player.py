@@ -95,8 +95,9 @@ class MLPlayer:
             data = response.json()
 
             # API returns 0-indexed, convert to 1-indexed
-            row = data["row"] + 1
-            col = data["col"] + 1
+            # ML service returns move_row/move_col (not row/col)
+            row = data["move_row"] + 1
+            col = data["move_col"] + 1
 
             # Store stats
             self.last_move_stats = {

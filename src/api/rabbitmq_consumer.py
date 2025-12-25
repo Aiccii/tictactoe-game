@@ -121,8 +121,8 @@ class RabbitMQConsumer:
         """Handle create game request."""
         game = self.game_service.create_game(
             mode=message.get('mode', 'pvai'),
-            player_symbol=message.get('playerSymbol', 'X'),
-            ai_difficulty=message.get('aiDifficulty', 'intermediate')
+            player_symbol=message.get('player_symbol', 'X'),
+            ai_difficulty=message.get('ai_difficulty', 'intermediate')
         )
         return self._game_to_response(game)
 
