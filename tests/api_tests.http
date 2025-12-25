@@ -5,6 +5,11 @@
 # Services:
 #   - TicTacToe API: http://localhost:8001
 #   - ML Service: http://localhost:8000
+#
+# Game Modes:
+#   - pvp: Player vs Player
+#   - pvai: Player vs MCTS AI (with difficulty levels)
+#   - pvml: Player vs ML Neural Network
 ###
 
 @baseUrl = http://localhost:8001
@@ -24,14 +29,14 @@ GET {{baseUrl}}/health
 GET {{baseUrl}}/
 
 ### ML Service Health Check (via TicTacToe API)
-GET {{baseUrl}}/api/v1/ml-games/health
+GET {{baseUrl}}/api/v1/games/ml-health
 
 ### Direct ML Service Health Check
 GET {{mlServiceUrl}}/health
 
 ###
 # =============================================================================
-# MCTS AI GAMES - GAME MANAGEMENT
+# GAME MANAGEMENT
 # =============================================================================
 ###
 
@@ -77,6 +82,25 @@ Content-Type: application/json
   "player_symbol": "X"
 }
 
+### Create a new game (PvML - You play X)
+# @name createMLGame
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "pvml",
+  "player_symbol": "X"
+}
+
+### Create a new game (PvML - ML plays first, You play O)
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "pvml",
+  "player_symbol": "O"
+}
+
 ### Get game state
 GET {{baseUrl}}/api/v1/games/{{gameId}}
 
@@ -91,7 +115,7 @@ GET {{baseUrl}}/api/v1/games?game_status=x_wins
 
 ###
 # =============================================================================
-# MCTS AI GAMES - MAKING MOVES
+# MAKING MOVES
 # =============================================================================
 ###
 
@@ -169,7 +193,7 @@ Content-Type: application/json
 
 ###
 # =============================================================================
-# MCTS AI GAMES - BOARD STATUS
+# BOARD STATUS
 # =============================================================================
 ###
 
@@ -178,95 +202,12 @@ GET {{baseUrl}}/api/v1/games/{{gameId}}/board
 
 ###
 # =============================================================================
-# MCTS AI GAMES - CLEANUP
+# CLEANUP
 # =============================================================================
 ###
 
 ### Delete a game
 DELETE {{baseUrl}}/api/v1/games/{{gameId}}
-
-###
-# =============================================================================
-# ML AI GAMES - GAME MANAGEMENT
-# =============================================================================
-###
-
-### Check ML Service Health
-GET {{baseUrl}}/api/v1/ml-games/health
-
-### Create a new ML game (You play X)
-# @name createMLGame
-POST {{baseUrl}}/api/v1/ml-games
-Content-Type: application/json
-
-{
-  "player_symbol": "X"
-}
-
-### Create a new ML game (ML plays first - You play O)
-POST {{baseUrl}}/api/v1/ml-games
-Content-Type: application/json
-
-{
-  "player_symbol": "O"
-}
-
-### Get ML game state
-GET {{baseUrl}}/api/v1/ml-games/{{createMLGame.response.body.game_id}}
-
-### List all ML games
-GET {{baseUrl}}/api/v1/ml-games
-
-###
-# =============================================================================
-# ML AI GAMES - MAKING MOVES
-# =============================================================================
-###
-
-### Make a move in ML game - Center (2,2)
-POST {{baseUrl}}/api/v1/ml-games/{{createMLGame.response.body.game_id}}/moves
-Content-Type: application/json
-
-{
-  "row": 2,
-  "col": 2
-}
-
-### Make a move in ML game - Top Left (1,1)
-POST {{baseUrl}}/api/v1/ml-games/{{createMLGame.response.body.game_id}}/moves
-Content-Type: application/json
-
-{
-  "row": 1,
-  "col": 1
-}
-
-### Make a move in ML game - Top Right (1,3)
-POST {{baseUrl}}/api/v1/ml-games/{{createMLGame.response.body.game_id}}/moves
-Content-Type: application/json
-
-{
-  "row": 1,
-  "col": 3
-}
-
-### Make a move in ML game - Bottom Left (3,1)
-POST {{baseUrl}}/api/v1/ml-games/{{createMLGame.response.body.game_id}}/moves
-Content-Type: application/json
-
-{
-  "row": 3,
-  "col": 1
-}
-
-###
-# =============================================================================
-# ML AI GAMES - CLEANUP
-# =============================================================================
-###
-
-### Delete ML game
-DELETE {{baseUrl}}/api/v1/ml-games/{{createMLGame.response.body.game_id}}
 
 ###
 # =============================================================================
@@ -326,12 +267,6 @@ Content-Type: application/json
   "player_symbol": "X"
 }
 
-### Get non-existent ML game
-GET {{baseUrl}}/api/v1/ml-games/00000000-0000-0000-0000-000000000000
-
-### Delete non-existent ML game
-DELETE {{baseUrl}}/api/v1/ml-games/00000000-0000-0000-0000-000000000000
-
 ###
 # =============================================================================
 # COMPLETE MCTS GAME FLOW
@@ -389,19 +324,20 @@ DELETE {{baseUrl}}/api/v1/games/{{fullGame.response.body.game_id}}
 ###
 
 ### STEP 1: Check ML service is available
-GET {{baseUrl}}/api/v1/ml-games/health
+GET {{baseUrl}}/api/v1/games/ml-health
 
 ### STEP 2: Create a new ML game
 # @name fullMLGame
-POST {{baseUrl}}/api/v1/ml-games
+POST {{baseUrl}}/api/v1/games
 Content-Type: application/json
 
 {
+  "mode": "pvml",
   "player_symbol": "X"
 }
 
 ### STEP 3: Move 1 - You play corner
-POST {{baseUrl}}/api/v1/ml-games/{{fullMLGame.response.body.game_id}}/moves
+POST {{baseUrl}}/api/v1/games/{{fullMLGame.response.body.game_id}}/moves
 Content-Type: application/json
 
 {
@@ -410,7 +346,7 @@ Content-Type: application/json
 }
 
 ### STEP 4: Move 2 - You play opposite corner
-POST {{baseUrl}}/api/v1/ml-games/{{fullMLGame.response.body.game_id}}/moves
+POST {{baseUrl}}/api/v1/games/{{fullMLGame.response.body.game_id}}/moves
 Content-Type: application/json
 
 {
@@ -419,7 +355,7 @@ Content-Type: application/json
 }
 
 ### STEP 5: Move 3 - You play another corner
-POST {{baseUrl}}/api/v1/ml-games/{{fullMLGame.response.body.game_id}}/moves
+POST {{baseUrl}}/api/v1/games/{{fullMLGame.response.body.game_id}}/moves
 Content-Type: application/json
 
 {
@@ -428,10 +364,10 @@ Content-Type: application/json
 }
 
 ### STEP 6: Check ML game state
-GET {{baseUrl}}/api/v1/ml-games/{{fullMLGame.response.body.game_id}}
+GET {{baseUrl}}/api/v1/games/{{fullMLGame.response.body.game_id}}
 
 ### STEP 7: Clean up - delete ML game
-DELETE {{baseUrl}}/api/v1/ml-games/{{fullMLGame.response.body.game_id}}
+DELETE {{baseUrl}}/api/v1/games/{{fullMLGame.response.body.game_id}}
 
 ###
 # =============================================================================
@@ -492,6 +428,16 @@ Content-Type: application/json
   "mode": "pvai",
   "player_symbol": "X",
   "ai_difficulty": "expert"
+}
+
+### Test ML AI (Neural Network)
+# @name mlAI
+POST {{baseUrl}}/api/v1/games
+Content-Type: application/json
+
+{
+  "mode": "pvml",
+  "player_symbol": "X"
 }
 
 ###

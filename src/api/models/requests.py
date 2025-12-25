@@ -1,5 +1,5 @@
 """Request models for API endpoints."""
-from typing import Optional, Literal, List
+from typing import Optional, Literal
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -34,20 +34,6 @@ class PlayerInfo(BaseModel):
         ge=0,
         description="Number of draws"
     )
-    recent_games: List[Literal["win", "loss", "draw"]] = Field(
-        default_factory=list,
-        description="List of recent game results (last 10-20 games)"
-    )
-    avg_move_time: Optional[float] = Field(
-        default=None,
-        ge=0,
-        description="Average time per move in seconds (optional)"
-    )
-    mistakes_count: Optional[int] = Field(
-        default=None,
-        ge=0,
-        description="Number of suboptimal moves in recent games (optional)"
-    )
 
     model_config = {
         "json_schema_extra": {
@@ -58,10 +44,7 @@ class PlayerInfo(BaseModel):
                     "games_played": 15,
                     "wins": 8,
                     "losses": 5,
-                    "draws": 2,
-                    "recent_games": ["win", "loss", "win", "win", "draw"],
-                    "avg_move_time": 3.5,
-                    "mistakes_count": 12
+                    "draws": 2
                 }
             ]
         }
@@ -71,8 +54,8 @@ class PlayerInfo(BaseModel):
 class CreateGameRequest(BaseModel):
     """Request to create a new game."""
 
-    mode: Literal["pvp", "pvai"] = Field(
-        description="Game mode: player vs player or player vs AI"
+    mode: Literal["pvp", "pvai", "pvml"] = Field(
+        description="Game mode: pvp (player vs player), pvai (player vs MCTS AI), or pvml (player vs ML neural network)"
     )
     player_symbol: Literal["X", "O"] = Field(
         default="X",
@@ -98,10 +81,11 @@ class CreateGameRequest(BaseModel):
     @field_validator("ai_difficulty")
     @classmethod
     def validate_ai_difficulty(cls, v, info):
-        """Ensure ai_difficulty is provided for pvai mode."""
+        """Ensure ai_difficulty is provided for pvai mode (ignored for pvml)."""
         mode = info.data.get("mode")
         if mode == "pvai" and v is None:
             return "intermediate"  # Default for pvai
+        # pvml mode doesn't use ai_difficulty
         return v
 
     @field_validator("player1_info")
@@ -133,6 +117,10 @@ class CreateGameRequest(BaseModel):
                     "adaptive_difficulty": False
                 },
                 {
+                    "mode": "pvml",
+                    "player_symbol": "X"
+                },
+                {
                     "mode": "pvai",
                     "player_symbol": "X",
                     "adaptive_difficulty": True,
@@ -141,8 +129,7 @@ class CreateGameRequest(BaseModel):
                         "games_played": 15,
                         "wins": 8,
                         "losses": 5,
-                        "draws": 2,
-                        "recent_games": ["win", "loss", "win", "win", "draw"]
+                        "draws": 2
                     }
                 },
                 {

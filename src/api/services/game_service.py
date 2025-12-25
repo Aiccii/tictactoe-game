@@ -8,8 +8,9 @@ from psycopg2.extras import RealDictCursor
 import json
 
 from tictactoe import GameState
-from tictactoe.ai import TicTacToeAI, create_ai
+from tictactoe.ai import TicTacToeAI, create_ai, MLPlayer, MLServiceError
 from tictactoe.ai.difficulty_manager import DifficultyManager, PlayerStats
+from ..config import settings
 
 if TYPE_CHECKING:
     from ..models.requests import PlayerInfo
@@ -25,6 +26,11 @@ class InvalidMoveError(Exception):
     def __init__(self, message: str, legal_moves: list[tuple[int, int]]):
         super().__init__(message)
         self.legal_moves = legal_moves
+
+
+class MLServiceUnavailableError(Exception):
+    """Raised when ML service is unavailable."""
+    pass
 
 
 class GameService:
@@ -53,6 +59,21 @@ class GameService:
             [None if cell == " " else cell for cell in row]
             for row in board_state
         ]
+
+    def _get_ml_player(self) -> MLPlayer:
+        """Get ML player instance."""
+        return MLPlayer(
+            base_url=settings.ml_service_url,
+            timeout=settings.ml_service_timeout
+        )
+
+    def ml_health_check(self) -> dict:
+        """Check ML service availability."""
+        ml_player = self._get_ml_player()
+        return {
+            "ml_service_available": ml_player.health_check(),
+            "ml_service_url": settings.ml_service_url
+        }
 
     def _get_db_connection(self):
         """Get a database connection."""
@@ -108,15 +129,12 @@ class GameService:
             games_played=player_info.games_played,
             wins=player_info.wins,
             losses=player_info.losses,
-            draws=player_info.draws,
-            recent_games=list(player_info.recent_games) if player_info.recent_games else [],
-            avg_move_time=player_info.avg_move_time,
-            mistakes_count=player_info.mistakes_count
+            draws=player_info.draws
         )
 
     def create_game(
         self,
-        mode: Literal["pvp", "pvai"],
+        mode: Literal["pvp", "pvai", "pvml"],
         player_symbol: Literal["X", "O"],
         ai_difficulty: Optional[str] = None,
         adaptive_difficulty: bool = False,
@@ -127,21 +145,33 @@ class GameService:
         Create a new game and store it in the database.
 
         Args:
-            mode: Game mode (pvp or pvai)
+            mode: Game mode (pvp, pvai, or pvml)
             player_symbol: Symbol for the human player
-            ai_difficulty: AI difficulty level (for pvai mode, ignored if adaptive_difficulty is True)
+            ai_difficulty: AI difficulty level (for pvai mode, ignored if adaptive_difficulty is True or pvml mode)
             adaptive_difficulty: Whether to use adaptive difficulty
             player1_info: Player 1 information (for adaptive difficulty)
             player2_info: Player 2 information (for adaptive difficulty in pvp mode)
 
         Returns:
             Dictionary with game information
+
+        Raises:
+            MLServiceUnavailableError: If mode is pvml and ML service is unavailable
         """
         game_uuid = str(uuid.uuid4())
         game_state = GameState()
 
-        # Determine actual difficulty to use
-        actual_difficulty = ai_difficulty or "intermediate"
+        # For pvml mode, check ML service availability first
+        ml_player = None
+        if mode == "pvml":
+            ml_player = self._get_ml_player()
+            if not ml_player.health_check():
+                raise MLServiceUnavailableError(
+                    f"ML service at {settings.ml_service_url} is not available"
+                )
+
+        # Determine actual difficulty to use (only for pvai)
+        actual_difficulty = ai_difficulty or "intermediate" if mode == "pvai" else None
 
         # If adaptive difficulty is enabled, calculate difficulty based on player stats
         if adaptive_difficulty and mode == "pvai":
@@ -161,6 +191,9 @@ class GameService:
         if mode == "pvai":
             ai_symbol = "O" if player_symbol == "X" else "X"
             ai = create_ai(actual_difficulty)
+        elif mode == "pvml":
+            ai_symbol = "O" if player_symbol == "X" else "X"
+            # ml_player already created above
 
         # Store in database
         conn = self._get_db_connection()
@@ -179,6 +212,13 @@ class GameService:
                     "ai",
                     skill_level=self._difficulty_to_skill_level(actual_difficulty)
                 )
+            elif mode == "pvml":
+                ai_player_id = self._get_or_create_player(
+                    conn,
+                    "ML-neural-network",
+                    "ml",
+                    skill_level=5  # ML is considered expert level
+                )
             else:
                 # PvP mode - create second human player
                 ai_player_id = self._get_or_create_player(conn, player2_username, "human")
@@ -189,11 +229,11 @@ class GameService:
                 player1_id = human_player_id
                 player2_id = ai_player_id
                 player1_type = "human"
-                player2_type = "ai" if mode == "pvai" else "human"
+                player2_type = "ai" if mode == "pvai" else ("ml" if mode == "pvml" else "human")
             else:
                 player1_id = ai_player_id
                 player2_id = human_player_id
-                player1_type = "ai" if mode == "pvai" else "human"
+                player1_type = "ai" if mode == "pvai" else ("ml" if mode == "pvml" else "human")
                 player2_type = "human"
 
             # Create game record WITH UUID
@@ -248,13 +288,35 @@ class GameService:
                     "col": move[1],
                     "think_time_ms": think_time_ms
                 }
+            elif mode == "pvml" and ai_symbol == "X":
+                # ML plays first
+                try:
+                    start_time = time.time()
+                    move = ml_player.choose_move(game_state)
+                    think_time_ms = int((time.time() - start_time) * 1000)
+
+                    game_state = game_state.make_move(move[0], move[1])
+
+                    # Log ML move
+                    self._log_move(
+                        conn, db_game_id, game_state, move[0], move[1],
+                        player1_id, "X", "ml", think_time_ms
+                    )
+
+                    ai_first_move = {
+                        "row": move[0],
+                        "col": move[1],
+                        "think_time_ms": think_time_ms
+                    }
+                except MLServiceError as e:
+                    raise MLServiceUnavailableError(str(e))
 
             return {
                 "game_id": game_uuid,
                 "mode": mode,
                 "player_symbol": player_symbol,
                 "ai_symbol": ai_symbol,
-                "ai_difficulty": actual_difficulty,  # Return the actual difficulty used (may differ from requested if adaptive)
+                "ai_difficulty": actual_difficulty,  # Return the actual difficulty used (None for pvml)
                 "board": self._convert_board_to_api_format(game_state.board_state),
                 "current_player": game_state.current_player,
                 "status": game_state.game_status,
@@ -263,7 +325,7 @@ class GameService:
                 "winning_line": None,
                 "created_at": datetime.now(),
                 "ai_first_move": ai_first_move,
-                "ai_instance": ai  # Keep AI instance for later use
+                "ai_instance": ai  # Keep AI instance for later use (None for pvml)
             }
         finally:
             conn.close()
@@ -422,9 +484,15 @@ class GameService:
                 game_state = GameState.deserialize(json.dumps(state_data))
 
             # Determine mode and player info
-            mode = "pvai" if (game["p1_type"] == "ai" or game["p2_type"] == "ai") else "pvp"
+            if game["p1_type"] == "ml" or game["p2_type"] == "ml":
+                mode = "pvml"
+            elif game["p1_type"] == "ai" or game["p2_type"] == "ai":
+                mode = "pvai"
+            else:
+                mode = "pvp"
+
             player_symbol = "X" if game["p1_type"] == "human" else "O"
-            ai_symbol = "X" if game["p1_type"] == "ai" else ("O" if game["p2_type"] == "ai" else None)
+            ai_symbol = "X" if game["p1_type"] in ("ai", "ml") else ("O" if game["p2_type"] in ("ai", "ml") else None)
 
             # Get AI difficulty from player name if applicable
             ai_difficulty = None
@@ -592,6 +660,48 @@ class GameService:
                     )
                     conn.commit()
 
+            elif game_info["mode"] == "pvml":
+                # ML service makes the move
+                ml_player = self._get_ml_player()
+
+                try:
+                    ai_start_time = time.time()
+                    ai_move = ml_player.choose_move(game_state)
+                    ai_think_time_ms = int((time.time() - ai_start_time) * 1000)
+
+                    game_state = game_state.make_move(ai_move[0], ai_move[1])
+
+                    # Log ML move
+                    self._log_move(
+                        conn, db_game_id, game_state, ai_move[0], ai_move[1],
+                        ai_player_id, game_info["ai_symbol"], "ml", ai_think_time_ms
+                    )
+
+                    response["ai_move"] = {
+                        "row": ai_move[0],
+                        "col": ai_move[1],
+                        "think_time_ms": ai_think_time_ms
+                    }
+                    response["board"] = self._convert_board_to_api_format(game_state.board_state)
+                    response["current_player"] = game_state.current_player
+                    response["status"] = game_state.game_status
+                    response["game_over"] = game_state.game_status != "ongoing"
+                    response["winner"] = game_state.winner
+
+                    # Update game result if over
+                    if game_state.game_status != "ongoing":
+                        cursor.execute(
+                            """
+                            UPDATE games
+                            SET game_result = %s, end_time = %s
+                            WHERE game_id = %s
+                            """,
+                            (game_state.game_status, datetime.now(), db_game_id)
+                        )
+                        conn.commit()
+                except MLServiceError as e:
+                    raise MLServiceUnavailableError(str(e))
+
             return response
         finally:
             conn.close()
@@ -698,7 +808,12 @@ class GameService:
                 else:
                     current_player = "X"
 
-                mode = "pvai" if (game["p1_type"] == "ai" or game["p2_type"] == "ai") else "pvp"
+                if game["p1_type"] == "ml" or game["p2_type"] == "ml":
+                    mode = "pvml"
+                elif game["p1_type"] == "ai" or game["p2_type"] == "ai":
+                    mode = "pvai"
+                else:
+                    mode = "pvp"
 
                 result.append({
                     "game_id": game["game_uuid"],

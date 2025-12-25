@@ -5,7 +5,7 @@ Automatically adjusts AI difficulty based on player performance,
 ensuring an engaging and appropriately challenging experience.
 """
 
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from dataclasses import dataclass
 from .difficulty import DifficultyLevel, get_next_level, describe_difficulty
 
@@ -20,22 +20,11 @@ class PlayerStats:
         wins: Number of wins
         losses: Number of losses
         draws: Number of draws
-        recent_games: List of recent game results ("win", "loss", "draw")
-        avg_move_time: Average time per move in seconds (optional)
-        mistakes_count: Number of suboptimal moves (optional)
     """
     games_played: int = 0
     wins: int = 0
     losses: int = 0
     draws: int = 0
-    recent_games: list = None  # Last N game results
-    avg_move_time: Optional[float] = None
-    mistakes_count: Optional[int] = None
-
-    def __post_init__(self):
-        """Initialize recent_games if not provided."""
-        if self.recent_games is None:
-            self.recent_games = []
 
     @property
     def win_rate(self) -> float:
@@ -48,46 +37,6 @@ class PlayerStats:
         if self.games_played == 0:
             return 0.0
         return self.wins / self.games_played
-
-    @property
-    def recent_win_rate(self, window: int = 10) -> float:
-        """
-        Calculate win rate over recent games.
-
-        Args:
-            window: Number of recent games to consider
-
-        Returns:
-            Recent win rate (0.0 to 1.0)
-        """
-        if not self.recent_games:
-            return 0.0
-
-        recent = self.recent_games[-window:]
-        wins = sum(1 for result in recent if result == "win")
-        return wins / len(recent) if recent else 0.0
-
-    def add_game_result(self, result: str):
-        """
-        Add a game result to stats.
-
-        Args:
-            result: "win", "loss", or "draw"
-        """
-        self.games_played += 1
-
-        if result == "win":
-            self.wins += 1
-        elif result == "loss":
-            self.losses += 1
-        elif result == "draw":
-            self.draws += 1
-
-        self.recent_games.append(result)
-
-        # Keep only last 20 games
-        if len(self.recent_games) > 20:
-            self.recent_games = self.recent_games[-20:]
 
 
 class DifficultyManager:
@@ -136,25 +85,25 @@ class DifficultyManager:
         if stats.games_played < self.min_games_before_adjust:
             return self.current_difficulty
 
-        # Calculate recent win rate (last 10 games)
-        recent_win_rate = stats.recent_win_rate
+        # Calculate win rate
+        current_win_rate = stats.win_rate
 
         # Determine if adjustment needed
         previous_difficulty = self.current_difficulty
 
-        if recent_win_rate > self.win_rate_threshold_high:
+        if current_win_rate > self.win_rate_threshold_high:
             # Player winning too much - increase difficulty
             self.current_difficulty = get_next_level(self.current_difficulty, increase=True)
-            reason = f"High win rate ({recent_win_rate:.1%})"
+            reason = f"High win rate ({current_win_rate:.1%})"
 
-        elif recent_win_rate < self.win_rate_threshold_low:
+        elif current_win_rate < self.win_rate_threshold_low:
             # Player losing too much - decrease difficulty
             self.current_difficulty = get_next_level(self.current_difficulty, increase=False)
-            reason = f"Low win rate ({recent_win_rate:.1%})"
+            reason = f"Low win rate ({current_win_rate:.1%})"
 
         else:
             # Win rate in good range - keep difficulty
-            reason = f"Balanced win rate ({recent_win_rate:.1%})"
+            reason = f"Balanced win rate ({current_win_rate:.1%})"
 
         # Log adjustment if changed
         if previous_difficulty != self.current_difficulty:
@@ -163,7 +112,7 @@ class DifficultyManager:
                 "to": self.current_difficulty,
                 "reason": reason,
                 "games_played": stats.games_played,
-                "win_rate": recent_win_rate
+                "win_rate": current_win_rate
             })
 
         return self.current_difficulty
