@@ -11,5 +11,8 @@ psycopg2-binary==2.9.9
 pandas>=2.0.0
 pyarrow>=12.0.0
 
+# HTTP client
+requests>=2.31.0
+
 # Core package dependencies (from your existing code)
 # These should already be installed if you installed the tictactoe package
