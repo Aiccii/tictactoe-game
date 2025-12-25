@@ -5,7 +5,7 @@ Automatically adjusts AI difficulty based on player performance,
 ensuring an engaging and appropriately challenging experience.
 """
 
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from dataclasses import dataclass
 from .difficulty import DifficultyLevel, get_next_level, describe_difficulty
 
