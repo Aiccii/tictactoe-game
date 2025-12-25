@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     ml_service_url: str = "http://localhost:8000"
     ml_service_timeout: float = 5.0
 
+    # RabbitMQ Settings
+    rabbitmq_host: str = "localhost"
+    rabbitmq_port: int = 5672
+    rabbitmq_user: str = "guest"
+    rabbitmq_password: str = "guest"
+
     @property
     def database_url(self) -> str:
         """Get database connection URL."""

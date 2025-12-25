@@ -6,7 +6,9 @@ from fastapi.responses import JSONResponse
 import psycopg2
 
 from .config import settings
-from .routes import games_router
+from .routes import games_router, ml_games_router
+from .services.game_service import GameService
+from .rabbitmq_consumer import RabbitMQConsumer
 
 
 @asynccontextmanager
@@ -17,21 +19,46 @@ async def lifespan(app: FastAPI):
     This runs when the application starts and when it shuts down.
     """
     # Startup: Test database connection
-    print("🚀 Starting TicTacToe API...")
+    print("Starting TicTacToe API...")
     try:
         conn = psycopg2.connect(settings.database_url)
         conn.close()
-        print("✅ Database connection successful")
+        print("Database connection successful")
     except Exception as e:
-        print(f"❌ Database connection failed: {e}")
-        print("⚠️  API will start but database operations will fail")
+        print(f"Database connection failed: {e}")
+        print("API will start but database operations will fail")
 
-    print(f"📚 API Documentation available at: http://localhost:8000/docs")
+    # Start RabbitMQ consumer for platform communication
+    rabbitmq_consumer = None
+    try:
+        game_service = GameService(
+            db_host=settings.db_host,
+            db_port=settings.db_port,
+            db_name=settings.db_name,
+            db_user=settings.db_user,
+            db_password=settings.db_password
+        )
+        rabbitmq_consumer = RabbitMQConsumer(
+            game_service=game_service,
+            host=settings.rabbitmq_host,
+            port=settings.rabbitmq_port,
+            username=settings.rabbitmq_user,
+            password=settings.rabbitmq_password
+        )
+        rabbitmq_consumer.start()
+        print("RabbitMQ consumer started successfully")
+    except Exception as e:
+        print(f"RabbitMQ connection failed: {e}")
+        print("API will work but platform messaging is disabled")
+
+    print(f"API Documentation available at: http://localhost:8000/docs")
 
     yield
 
     # Shutdown
-    print("👋 Shutting down TicTacToe API...")
+    if rabbitmq_consumer:
+        rabbitmq_consumer.stop()
+    print("Shutting down TicTacToe API...")
 
 
 # Create FastAPI application
@@ -55,6 +82,7 @@ app.add_middleware(
 
 # Include routers
 app.include_router(games_router)
+app.include_router(ml_games_router)
 
 
 @app.get("/", tags=["health"])
