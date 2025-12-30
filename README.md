@@ -13,6 +13,7 @@ A comprehensive, production-ready TicTacToe implementation featuring an immutabl
 - [Prerequisites](#prerequisites)
 - [Installation](#installation)
 - [Quick Start](#quick-start)
+- [Docker Deployment](#docker-deployment)
 - [Architecture](#architecture)
 - [Usage](#usage)
 - [API Documentation](#api-documentation)
@@ -70,7 +71,12 @@ cd tictactoe
 
 ```bash
 python -m venv venv
-source venv\Scripts\activate
+
+# On Linux/macOS:
+source venv/bin/activate
+
+# On Windows:
+venv\Scripts\activate
 ```
 
 ### 3. Install Dependencies
@@ -95,7 +101,13 @@ Create a PostgreSQL database and update connection settings in `src/api/config.p
 createdb tictactoe_db
 
 # Run schema
-psql -d tictactoe_db -f schema/tictactoe_schema.sql
+psql -d tictactoe_db -f src/tictactoe/data/schema.sql
+```
+
+Alternatively, use Docker (recommended):
+
+```bash
+docker-compose up -d postgres
 ```
 
 ### 5. Environment Configuration
@@ -122,7 +134,7 @@ ML_SERVICE_URL=http://localhost:8000
 ### Play via Interactive CLI
 
 ```bash
-python src/tictactoe/cli/interactive_cli.py
+python src/examples/interactive_cli.py
 ```
 
 ### Run Simple Game Engine
@@ -134,6 +146,10 @@ python src/tictactoe/engine.py
 ### Start REST API Server
 
 ```bash
+# From project root with package installed
+uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+
+# Or using module path
 uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
@@ -144,6 +160,23 @@ Access the API documentation at `http://localhost:8000/docs`
 ```bash
 python test_api.py
 ```
+
+### Docker Deployment
+
+Run the entire stack with Docker Compose:
+
+```bash
+# Start all services (API + PostgreSQL)
+docker-compose up -d
+
+# View logs
+docker-compose logs -f
+
+# Stop services
+docker-compose down
+```
+
+The API will be available at `http://localhost:8001` and PostgreSQL at port `5434`.
 
 ## Architecture
 
@@ -317,15 +350,19 @@ python src/tictactoe/ai/self_play.py
 tictactoe/
 ├── src/
 │   ├── tictactoe/          # Core game package
-│   │   ├── game/           # Game engine
-│   │   ├── ai/             # AI components
-│   │   ├── cli/            # Command-line interfaces
-│   │   └── data/           # Data persistence
-│   └── api/                # FastAPI application
-│       ├── models/         # Pydantic models
-│       ├── services/       # Business logic
-│       └── routes/         # API endpoints
+│   │   ├── ai/             # AI components (MCTS, difficulty, ML player)
+│   │   ├── data/           # Data persistence & schema
+│   │   └── engine.py       # Game engine
+│   ├── api/                # FastAPI application
+│   │   ├── models/         # Pydantic request/response models
+│   │   ├── services/       # Business logic
+│   │   ├── routes/         # API endpoints
+│   │   └── rabbitmq_consumer.py  # Message queue integration
+│   ├── examples/           # Interactive CLI examples
+│   └── scripts/            # Data generation & export scripts
 ├── tests/                  # Test suite
+├── Dockerfile              # API container definition
+├── docker-compose.yml      # Full stack orchestration
 └── requirements*.txt       # Dependencies
 ```
 
@@ -368,5 +405,4 @@ This project is part of the Bandit gaming platform.
 
 Built with Love for the Bandit gaming platform
 
-**Need Help?** Check the `/docs` endpoint for interactive API documentation or open an issue on GitHub.
-For any quest
+**Need Help?** Check the `/docs` endpoint for interactive API documentation or open an issue on GitLab.
