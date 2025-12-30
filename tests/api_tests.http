@@ -74,15 +74,22 @@ Content-Type: application/json
 }
 
 ### Create a new game (PvAI - Adaptive Difficulty)
-# AI starts at beginner and adjusts based on player performance
+# AI adjusts difficulty based on player performance stats
 POST {{baseUrl}}/api/v1/games
 Content-Type: application/json
 
 {
   "mode": "pvai",
   "player_symbol": "X",
-  "ai_difficulty": "beginner",
-  "adaptive_difficulty": true
+  "ai_difficulty": "adaptive",
+  "adaptive_difficulty": true,
+  "player1_info": {
+    "username": "player1",
+    "games_played": 10,
+    "wins": 7,
+    "losses": 2,
+    "draws": 1
+  }
 }
 
 ### Create a new game (PvP)

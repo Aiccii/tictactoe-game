@@ -181,7 +181,9 @@ class GameService:
                 )
 
         # Determine actual difficulty to use (only for pvai)
-        actual_difficulty = ai_difficulty or "intermediate" if mode == "pvai" else None
+        # If adaptive or not specified, default to "intermediate" as base
+        base_difficulty = "intermediate" if (ai_difficulty == "adaptive" or ai_difficulty is None) else ai_difficulty
+        actual_difficulty = base_difficulty if mode == "pvai" else None
 
         # If adaptive difficulty is enabled, calculate difficulty based on player stats
         if adaptive_difficulty and mode == "pvai":
@@ -192,7 +194,7 @@ class GameService:
             player_stats = self._convert_player_info_to_stats(player1_info)
 
             # Create difficulty manager and get recommended difficulty
-            difficulty_manager = DifficultyManager(initial_difficulty=ai_difficulty or "intermediate")
+            difficulty_manager = DifficultyManager(initial_difficulty=base_difficulty)
             actual_difficulty = difficulty_manager.get_difficulty(player_stats)
 
         # Create AI if needed
@@ -326,7 +328,7 @@ class GameService:
                 "mode": mode,
                 "player_symbol": player_symbol,
                 "ai_symbol": ai_symbol,
-                "ai_difficulty": actual_difficulty,  # Return the actual difficulty used (None for pvml)
+                "ai_difficulty": "adaptive" if adaptive_difficulty else actual_difficulty,
                 "board": self._convert_board_to_api_format(game_state.board_state),
                 "current_player": game_state.current_player,
                 "status": self._convert_status(game_state.game_status, game_state.winner),

@@ -61,9 +61,9 @@ class CreateGameRequest(BaseModel):
         default="X",
         description="Symbol that the player will use (X or O)"
     )
-    ai_difficulty: Optional[Literal["random", "beginner", "intermediate", "advanced", "expert"]] = Field(
+    ai_difficulty: Optional[Literal["random", "beginner", "intermediate", "advanced", "expert", "adaptive"]] = Field(
         default="intermediate",
-        description="AI difficulty level (only used in pvai mode, ignored if adaptive_difficulty is True)"
+        description="AI difficulty level (only used in pvai mode). Use 'adaptive' with adaptive_difficulty=true."
     )
     adaptive_difficulty: bool = Field(
         default=False,
@@ -123,6 +123,7 @@ class CreateGameRequest(BaseModel):
                 {
                     "mode": "pvai",
                     "player_symbol": "X",
+                    "ai_difficulty": "adaptive",
                     "adaptive_difficulty": True,
                     "player1_info": {
                         "username": "john_doe",

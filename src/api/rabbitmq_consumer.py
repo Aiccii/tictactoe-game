@@ -119,10 +119,30 @@ class RabbitMQConsumer:
 
     def _handle_create(self, message: dict) -> dict:
         """Handle create game request."""
+        from .models.requests import PlayerInfo
+
+        print(f"DEBUG: Received create game message: {message}")
+        print(f"DEBUG: adaptive_difficulty={message.get('adaptive_difficulty')}, player1_info={message.get('player1_info')}")
+
+        # Parse player1_info if present
+        player1_info = None
+        player1_data = message.get('player1_info')
+        if player1_data:
+            player1_info = PlayerInfo(
+                player_id=player1_data.get('player_id'),
+                username=player1_data.get('username'),
+                games_played=player1_data.get('games_played', 0),
+                wins=player1_data.get('wins', 0),
+                losses=player1_data.get('losses', 0),
+                draws=player1_data.get('draws', 0)
+            )
+
         game = self.game_service.create_game(
             mode=message.get('mode', 'pvai'),
             player_symbol=message.get('player_symbol', 'X'),
-            ai_difficulty=message.get('ai_difficulty', 'intermediate')
+            ai_difficulty=message.get('ai_difficulty', 'intermediate'),
+            adaptive_difficulty=message.get('adaptive_difficulty', False),
+            player1_info=player1_info
         )
         return self._game_to_response(game)
 
